@@ -1,0 +1,46 @@
+{
+  "name": "@silvabyte/watering-app",
+  "version": "0.1.0",
+  "description": "Reference Bun + TypeScript project for experimenting with watering schedules.",
+  "type": "module",
+  "module": "./src/index.ts",
+  "main": "./src/index.ts",
+  "private": true,
+  "license": "MIT",
+  "author": "Mat Silva <matsilva@hey.com>",
+  "scripts": {
+    "dev": "bun run --watch ./src/index.ts",
+    "build": "bun build ./src/index.ts --outdir dist --target bun",
+    "start": "bun run ./src/index.ts",
+    "test": "vitest run",
+    "test:watch": "vitest watch",
+    "lint": "eslint . --ext .ts",
+    "format": "prettier --write ."
+  },
+  "keywords": [
+    "bun",
+    "typescript",
+    "watering",
+    "automation"
+  ],
+  "engines": {
+    "bun": ">=1.3.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.1",
+    "@types/bun": "latest",
+    "@types/node": "^24.10.1",
+    "@typescript-eslint/eslint-plugin": "^8.46.4",
+    "@typescript-eslint/parser": "^8.46.4",
+    "@vitest/coverage-istanbul": "^4.0.9",
+    "eslint": "^9.39.1",
+    "eslint-config-prettier": "^10.1.8",
+    "globals": "^16.5.0",
+    "prettier": "^3.6.2",
+    "vitest": "^4.0.9"
+  },
+  "peerDependencies": {
+    "typescript": "^5"
+  },
+  "packageManager": "bun@1.3.1"
+}
