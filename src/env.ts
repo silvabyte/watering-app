@@ -5,7 +5,7 @@ interface EnvShape {
   PORT: number;
 }
 
-const requiredStrings = ['DATABASE_URL', 'WORKOS_API_KEY', 'WORKOS_WEBHOOK_SECRET'] as const;
+const requiredStrings = ["DATABASE_URL", "WORKOS_API_KEY", "WORKOS_WEBHOOK_SECRET"] as const;
 
 function mustGet(key: (typeof requiredStrings)[number]): string {
   const value = Bun.env[key];
@@ -20,10 +20,10 @@ const resolvedStrings = requiredStrings.reduce<Record<string, string>>((acc, key
   return acc;
 }, {});
 
-const port = Number(Bun.env.PORT ?? '4000');
+const port = Number(Bun.env.PORT ?? "4000");
 
 if (Number.isNaN(port)) {
-  throw new Error('PORT must be a number');
+  throw new Error("PORT must be a number");
 }
 
 export const env: EnvShape = {

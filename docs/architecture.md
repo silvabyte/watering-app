@@ -21,6 +21,25 @@ multi-tenant watering platform is composed across backend, frontend, and hardwar
 - **Observability** – Structured logging (pino) and metrics (OpenTelemetry exporters) capture state
   transitions, especially during hardware polling and multi-tenant access checks.
 
+## Supabase + Drizzle workflow
+
+The schema of record lives in `src/db/schema.ts` (Drizzle) and the SQL artifacts checked into
+`drizzle/` + `supabase/migrations/`. Every contributor should follow the same apply loop:
+
+1. Copy `.env.example` to `.env` so `DATABASE_URL` points at the Supabase CLI database.
+2. Start the Supabase stack (`bun run supabase:start`) and confirm `bun run supabase:status` is green.
+3. Run `bun run db:sync full` (wrapper around `scripts/drizzle-sync.ts`) to generate SQL and apply it to
+   the running database with `.env` preloaded.
+4. Copy or rename the newest `drizzle/*.sql` file into `supabase/migrations` (e.g.,
+   `cp drizzle/0000_eager_titania.sql supabase/migrations/0002_new_change.sql`) so `supabase db reset`
+   stays deterministic.
+5. Execute `supabase db reset` to reapply migrations and load [`supabase/seed.sql`](../supabase/seed.sql)
+   fixtures for the Fleet Manager canvas.
+6. Boot the API (`bun run start:api`) or SPA flows once the database + seed data are in place.
+
+This flow keeps Supabase Studio, Drizzle migrations, and Bun servers aligned while preserving the seed
+storyline shared across demos.
+
 ## Domain & Multi-Tenancy
 
 - **Entity Hierarchy** – Users (WorkOS identities) belong to organizations/tenants. Each tenant owns

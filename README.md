@@ -11,18 +11,47 @@ tooling expectations, then dive into [docs/goals.md](./docs/goals.md) for vision
 ## Prerequisites
 
 - Bun `>= 1.3.1`
+- Supabase CLI `>= 1.200.0` (install via `brew install supabase/tap/supabase` or `npm i -g supabase`)
 - Node-compatible tooling for linting/formatting (installed via `bun install`)
 - GitHub CLI (`gh`) authenticated as `silvabyte`
 
 ## Getting Started
 
+1. Copy the environment template so Supabase, Drizzle, and the Bun servers share the same
+   connection string:
+
+   ```bash
+   cp .env.example .env
+   ```
+
+2. Install dependencies and run the default dev watcher:
+
+   ```bash
+    bun install
+    bun run dev
+   ```
+
+   The `dev` script runs the TypeScript entry point (`src/index.ts`) with file watching so you get
+   immediate feedback while tweaking scenarios. Use `bun run start:api` to boot the Elysia server
+   that powers Fleet Manager flows once the database is ready.
+
+### Supabase local workflow
+
+This repo ships a Supabase CLI stack for Postgres/RLS parity. You must keep the local stack running
+before running Drizzle migrations (`bun run db:migrate`) or invoking API endpoints.
+
 ```bash
-bun install
-bun run dev
+supabase start        # boots Postgres + Studio using DATABASE_URL from .env
+supabase status       # confirm every service is healthy before running Bun scripts
+supabase db reset     # reapply drizzle-generated SQL plus seed data (see supabase/seed.sql)
 ```
 
-The `dev` script runs the TypeScript entry point (`src/index.ts`) with file watching so you get
-immediate feedback while tweaking scenarios.
+`supabase db reset` will load migrations from `supabase/migrations` and automatically seed fixtures
+from [`supabase/seed.sql`](./supabase/seed.sql) so the Fleet Manager canvas has test
+tenants/properties the moment you `bun run start:api`. Adjust that seed file whenever you need a new
+demo narrative. See
+[`docs/architecture.md`](./docs/architecture.md) for the Drizzle ⇄ Supabase loop and
+[`docs/local-dev.md`](./docs/local-dev.md) for the day-to-day checklist.
 
 ## Tech Stack & Approach
 
@@ -30,8 +59,8 @@ immediate feedback while tweaking scenarios.
 - **Treaty clients** – Shared TypeScript clients keep the SPA, simulators, and tests aligned with the
   API contract.
 - **WorkOS** – Handles user auth, organization modeling, and tenant-aware session context.
-- **Supabase Postgres + Drizzle ORM** – Persistent storage with row-level security and type-safe
-  migrations.
+- **Supabase Postgres + Drizzle ORM** – Supabase CLI runs the local Postgres instance while Drizzle
+  owns the canonical schema + SQL artifacts (`bun run db:generate`, `bun run db:migrate`).
 - **React + React Router SPA** – Fleet Manager canvas and Unit Manager drawer live in a Bun/Vite
   toolchain with suspense-friendly routing.
 - **Tailwind CSS + shadcn/ui** – UI primitives for drawers, forms, and command palettes.
@@ -43,9 +72,14 @@ immediate feedback while tweaking scenarios.
 - `bun run dev` – execute the entry point with hot-reload for iterative modeling
 - `bun run build` – bundle the project into `dist/` using Bun's compiler
 - `bun run start` – run the compiled output (or the entry file if you are iterating locally)
+- `bun run start:api` – boot the Elysia API after `supabase start` to exercise Fleet Manager flows
 - `bun run test` / `bun run test:watch` – execute Vitest with Istanbul coverage reports
 - `bun run lint` – lint TypeScript sources via ESLint + `@typescript-eslint`
 - `bun run format` – format the codebase with Prettier using the shared style guide
+- `bun run db:generate` / `bun run db:migrate` – generate and apply Drizzle migrations against Supabase
+- `bun run db:sync [full|generate|migrate]` – run the Drizzle → Supabase loop with `.env` preloaded
+- `bun run db:push` – regenerate SQL and push the schema through the Supabase CLI using `DATABASE_URL`
+- `bun run supabase:start|stop|status` – manage the local Supabase stack without retyping CLI commands
 
 ## Testing Strategy
 

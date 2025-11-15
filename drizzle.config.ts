@@ -1,16 +1,16 @@
-import { config } from 'dotenv';
-import { defineConfig } from 'drizzle-kit';
+import { config } from "dotenv";
+import { defineConfig } from "drizzle-kit";
 
-config({ path: '.env', override: false });
+config({ path: ".env", override: false });
 
 if (!process.env.DATABASE_URL) {
-  throw new Error('DATABASE_URL is required for Drizzle config');
+  throw new Error("DATABASE_URL is required for Drizzle config");
 }
 
 export default defineConfig({
-  schema: './src/db/schema.ts',
-  out: './drizzle',
-  dialect: 'postgresql',
+  schema: "./src/db/schema.ts",
+  out: "./drizzle",
+  dialect: "postgresql",
   dbCredentials: {
     url: process.env.DATABASE_URL,
   },

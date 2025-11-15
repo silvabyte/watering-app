@@ -2,7 +2,7 @@ import type { PlantSchedule } from "./types";
 
 const fallbackEnv =
   typeof globalThis.process !== "undefined"
-    ? (globalThis.process.env as Record<string, string | undefined> | undefined) ?? {}
+    ? ((globalThis.process.env as Record<string, string | undefined> | undefined) ?? {})
     : {};
 
 const runtimeEnv = typeof Bun !== "undefined" ? Bun.env : fallbackEnv;

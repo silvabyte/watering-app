@@ -34,6 +34,6 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true
   },
-  "include": ["src", "vitest.config.ts", "drizzle.config.ts"],
+  "include": ["src", "scripts", "vitest.config.ts", "drizzle.config.ts"],
   "exclude": ["dist", "node_modules"]
 }
