@@ -25,7 +25,8 @@ const emptyAuth: AuthBindings = {
 
 export const authPlugin = new Elysia({ name: "auth:workos" }).derive(async ({ request }) => {
   const sessionData =
-    readSessionCookie(request.headers.get("cookie")) ?? readSessionCookie(request.headers.get("Cookie"));
+    readSessionCookie(request.headers.get("cookie")) ??
+    readSessionCookie(request.headers.get("Cookie"));
 
   if (!sessionData) {
     return { auth: emptyAuth };

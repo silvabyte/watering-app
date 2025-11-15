@@ -142,7 +142,10 @@ const app = new Elysia()
             async ({ params }) => {
               const command = await db.query.unitCommands.findFirst({
                 where: (fields, { and, eq, inArray }) =>
-                  and(eq(fields.unitId, params.unitId), inArray(fields.status, ["pending", "sent"])),
+                  and(
+                    eq(fields.unitId, params.unitId),
+                    inArray(fields.status, ["pending", "sent"]),
+                  ),
                 orderBy: (fields, { desc }) => desc(fields.sequenceNumber),
               });
 
@@ -245,7 +248,9 @@ const app = new Elysia()
         } catch (unknownError) {
           set.status = 400;
           const detail =
-            unknownError instanceof Error ? unknownError.message : "Unable to verify WorkOS webhook";
+            unknownError instanceof Error
+              ? unknownError.message
+              : "Unable to verify WorkOS webhook";
           return { error: "Invalid signature", detail };
         }
       }),
