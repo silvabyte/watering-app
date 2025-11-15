@@ -1,9 +1,11 @@
 import type { PlantSchedule } from "./types";
 
-const runtimeEnv =
-  typeof Bun !== "undefined"
-    ? Bun.env
-    : (globalThis.process?.env as Record<string, string | undefined> | undefined) ?? {};
+const fallbackEnv =
+  typeof globalThis.process !== "undefined"
+    ? (globalThis.process.env as Record<string, string | undefined> | undefined) ?? {}
+    : {};
+
+const runtimeEnv = typeof Bun !== "undefined" ? Bun.env : fallbackEnv;
 
 const defaultTimezone = runtimeEnv.APP_TIMEZONE ?? "UTC";
 const parsedBufferDays = Number(runtimeEnv.BUFFER_DAYS ?? 0);

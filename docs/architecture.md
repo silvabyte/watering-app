@@ -1,41 +1,79 @@
 # Watering App Architecture Notes
 
-## Assumptions
+These notes expand on the platform goals outlined in [docs/goals.md](./goals.md) and the contributor
+orientation described in the [README](../README.md). They are the source of truth for how the
+multi-tenant watering platform is composed across backend, frontend, and hardware integrations.
 
-- The watering engine is headless for now; automation happens through scheduled jobs or future
-  adapters (CLI, HTTP, UI).
-- Bun is the preferred runtime for consistency with other Silvabyte tooling and to leverage fast
-  installs and TypeScript execution without an additional bundler.
-- Accuracy and transparency matter more than volume—it's better to have a deterministic plan with
-  verbose notes than to chase perfect horticulture models at this stage.
+## Stack Overview
 
-## Core Concepts
+- **Runtime & Tooling** – Bun remains the scripting and testing runtime, giving us fast TypeScript
+  execution and parity with Vitest, ESLint, and Drizzle CLI workflows.
+- **API Layer** – ElysiaJS services expose REST endpoints documented via OpenAPI. Treaty generates
+  fully typed clients for both the React SPA and firmware simulators, ensuring contract integrity.
+- **Authentication & Org Modeling** – WorkOS manages user identity, organization membership, and
+  session context. Backend middleware exchanges WorkOS tokens for tenant-scoped JWTs used against
+  Supabase.
+- **Persistence** – Supabase Postgres stores tenants, properties, watering units, zones, telemetry,
+  and command logs. Drizzle ORM defines schemas, migrations, and query helpers that automatically
+  inject tenant predicates (RLS).
+- **Front-End Surface** – React + React Router SPA styled with Tailwind CSS and shadcn/ui components.
+  React Flow powers the Fleet Manager canvas, while drawers and command panels reuse shadcn patterns.
+- **Observability** – Structured logging (pino) and metrics (OpenTelemetry exporters) capture state
+  transitions, especially during hardware polling and multi-tenant access checks.
 
-1. **Configuration Boundary**  
-   `src/config.ts` is the entry point for environment-driven behavior. It centralizes defaults, so
-   features like timezone overrides or variable buffer windows can be toggled without touching the
-   scheduling code.
+## Domain & Multi-Tenancy
 
-2. **Scheduling Engine**  
-   `createWateringPlan` works on pure data (`PlantSchedule`) and returns structured `WateringPlan`
-   objects. The loop advances by fixed frequency increments until the recommendation is in the
-   future, which guarantees a stable plan even when someone forgets to log waterings for a while.
+- **Entity Hierarchy** – Users (WorkOS identities) belong to organizations/tenants. Each tenant owns
+  one or more properties; properties contain watering units, and units expose multiple zones/nozzles
+  with independent cadences.
+- **Tenant Isolation** – WorkOS organization ID becomes the tenant key stored on every Supabase table.
+  Row-level security policies ensure each query includes `tenant_id = current_setting('app.tenant')`.
+  Drizzle helpers set the session value before executing statements to prevent accidental leaks.
+- **Role Mapping** – WorkOS directory roles (Owner, Manager, Operator) map to Supabase roles that gate
+  canvas editing, manual overrides, and telemetry exports. Frontend state machines consume role
+  claims to conditionally render controls.
 
-3. **Type Contracts**  
-   Shared interfaces sit in `src/types.ts`. They capture the shape of both input data and enriched
-   output to document what downstream systems can rely on. Strict TS settings (see `tsconfig.json`)
-   keep those contracts honest.
+## Hardware Integration
 
-4. **Testing Strategy**  
-   Vitest provides fast feedback with Istanbul coverage. Tests use fake timers to simulate “today,”
-   so deterministic expectations survive across timezones and developer machines.
+- **Command Polling** – Units poll `GET /units/{unitId}/command` on a 5s cadence. Responses include
+  Treaty-modeled payloads with sequence numbers, expiry timestamps, and signed WorkOS tenant claims.
+- **Telemetry Push** – Units POST to `/units/{unitId}/telemetry` with batches up to 50 samples.
+  Schemas capture moisture %, flow rate, voltage, and alert codes. Idempotency keys prevent duplicate
+  writes if connectivity flaps.
+- **Offline Detection** – Missed heartbeats trigger the backend to mark units as `Unreachable` and
+  notify the Fleet Manager canvas. Buffering rules mirror the thresholds documented in
+  [docs/goals.md](./goals.md#3-hardware-integration-expectations).
+- **Firmware Simulation** – Local simulators use the same Treaty clients as the SPA, making it easy to
+  run hardware-in-the-loop tests before deploying field firmware.
+
+## Front-End Responsibilities
+
+- **Fleet Manager Canvas** – React Flow renders properties as swimlanes and zones as drop targets.
+  Canvas data hydrates from `GET /tenants/:tenantId/canvas` and submits edits through patch endpoints
+  that mutate Drizzle models. Canvas interactions and multi-tenant context switching are detailed in
+  [docs/views.md](./views.md).
+- **Unit Manager Drawer** – When a node is selected, the SPA opens a drawer with Treaty-backed queries
+  for telemetry snapshots, maintenance history, and manual override commands. Optimistic updates are
+  reconciled against server-side events streamed over SSE/WebSocket bridges.
+- **Routing & Session State** – React Router gates protected routes by checking WorkOS session data.
+  Tenant switchers invalidate cached Treaty clients to avoid leaking data across organizations.
+
+## Legacy Engine Appendix
+
+- **Configuration Boundary** – `src/config.ts` still provides sensible defaults for cadence modeling,
+  timezone overrides, and buffer windows, making it easy to bootstrap tenant seeds or offline sims.
+- **Deterministic Scheduling** – `createWateringPlan` advances fixed frequency increments until a
+  future recommendation is produced, ensuring recoverability even after missing logs.
+- **Type Contracts** – Shared interfaces live in `src/types.ts`. They now complement Treaty-generated
+  contracts by anchoring domain types (e.g., `PlantSchedule`, `WateringPlan`) used in offline testing.
+- **Testing Strategy** – Vitest (running via Bun) relies on fake timers so deterministic expectations
+  survive across timezones. Coverage remains mandatory for scheduling utilities before they are wired
+  into the multi-tenant stack.
 
 ## Future Enhancements
 
-- Persist events (SQLite, Postgres, or a simple JSON log) so that plan generation can consider real
-  history rather than static defaults.
-- Introduce rule-based adjustments (e.g., reduce volume if humidity is high) to show how the engine
-  can respond to sensor data.
-- Add a CLI or API module that consumes the engine, enabling automation or integration with
-  reminders/notifications.
-- Wire up GitHub Actions to run lint/test on every push once the repository lives on GitHub.
+- Expand Drizzle schema modules to include audit tables for WorkOS-driven admin actions.
+- Introduce background jobs (e.g., Bun workers or Supabase functions) that reconcile telemetry gaps
+  and notify tenants.
+- Generate SDKs (TypeScript + Rust) from the OpenAPI specification so hardware vendors can integrate
+  without touching the core repo.

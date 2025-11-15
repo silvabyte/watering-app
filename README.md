@@ -1,8 +1,12 @@
 # Watering App
 
-A Bun + TypeScript sandbox for experimenting with watering-schedule automation. The initial goal
-is to model watering cadences, prove out configuration boundaries, and document trade-offs before
-building UI or persistence layers.
+A multi-tenant watering operations platform that pairs the original deterministic scheduling engine
+with a WorkOS-authenticated SPA, Supabase/Drizzle persistence, and hardware-friendly REST APIs. This
+repo now tracks the full stack: ElysiaJS services with Treaty/OpenAPI contracts, a React Flow-powered
+Fleet Manager canvas, and Unit Manager drawers for telemetry + overrides. Start with this README for
+tooling expectations, then dive into [docs/goals.md](./docs/goals.md) for vision and
+[docs/architecture.md](./docs/architecture.md) for implementation details. UI workflows live in
+[docs/views.md](./docs/views.md).
 
 ## Prerequisites
 
@@ -19,6 +23,20 @@ bun run dev
 
 The `dev` script runs the TypeScript entry point (`src/index.ts`) with file watching so you get
 immediate feedback while tweaking scenarios.
+
+## Tech Stack & Approach
+
+- **ElysiaJS + OpenAPI** – REST services with typed routing, validation, and schema publishing.
+- **Treaty clients** – Shared TypeScript clients keep the SPA, simulators, and tests aligned with the
+  API contract.
+- **WorkOS** – Handles user auth, organization modeling, and tenant-aware session context.
+- **Supabase Postgres + Drizzle ORM** – Persistent storage with row-level security and type-safe
+  migrations.
+- **React + React Router SPA** – Fleet Manager canvas and Unit Manager drawer live in a Bun/Vite
+  toolchain with suspense-friendly routing.
+- **Tailwind CSS + shadcn/ui** – UI primitives for drawers, forms, and command palettes.
+- **React Flow** – Visual canvas for properties, zones, and watering units with drag/drop editing.
+- **Bun Tooling** – Scripts for lint/test/build plus Vitest coverage and ESLint/Prettier parity.
 
 ## Available Scripts
 
@@ -38,20 +56,23 @@ update Vitest specs to validate the assumptions behind your watering logic.
 
 ## Architecture & Reasoning
 
-- **Configuration-first** – `src/config.ts` centralizes environment-driven controls (timezone,
-  buffer days, seed plant data) to keep complex logic stateless and testable.
-- **Deterministic scheduling** – `createWateringPlan` always produces future timestamps by rolling
-  forward in fixed increments, which makes failure modes clearer than ad-hoc `Date` math.
-- **Typed contracts** – Shared interfaces live in `src/types.ts`, keeping the placeholder logic and
-  tests honest about the shape of watering plans. Strict TypeScript settings (see `tsconfig.json`)
-  disallow implicit `any`, unchecked index access, and casing mismatches.
-- **Tooling parity** – ESLint, Prettier, and Vitest mirror the stacks used in other Silvabyte repos,
-  which lowers the cost of introducing CI or cross-team contributions later.
+- **Multi-tenant stack** – WorkOS orgs map to Supabase tenants. Drizzle migrations and middleware
+  propagate `tenant_id` scopes automatically (see [docs/architecture.md](./docs/architecture.md)).
+- **Configuration-first engine** – `src/config.ts` still seeds timezone overrides and cadence defaults,
+  letting the legacy scheduler (`createWateringPlan`) prove out rules before wiring real data.
+- **Typed contracts** – Treaty-generated clients sit alongside shared interfaces in `src/types.ts`,
+  while strict TypeScript settings (see `tsconfig.json`) keep both server and SPA honest.
+- **Tooling parity** – ESLint, Prettier, Vitest, and Bun scripts mirror other Silvabyte repos, easing
+  CI onboarding and shared workflows.
 
-## Future Enhancements
+## Roadmap
 
-- Persist watering events and expose them via an HTTP API or CLI.
-- Explore rule engines (e.g., JSON logic, DSLs) to express plant-specific adjustments without
-  shipping code changes.
-- Layer on alerts (email, push) using the schedule outputs and buffer rules already in place.
-- Automate CI via GitHub Actions once deployment artifacts exist.
+- **Fleet Manager canvas** – React Flow experience with drag/drop zones, WorkOS tenant context
+  switching, and Treaty-backed state (see [docs/views.md](./docs/views.md) and [docs/goals.md](./docs/goals.md)).
+- **Unit Manager drawer** – Telemetry snapshots, manual overrides, and command history synced with
+  Supabase via Treaty (`/units/:id/telemetry`, `/units/:id/commands`).
+- **Multi-tenancy rollout** – WorkOS-driven tenant switching, Supabase row-level security policies,
+  and Drizzle migrations for commercial pilots.
+- **Hardware integration** – REST polling/telemetry endpoints, offline detection, and hardware
+  simulators, described in [docs/architecture.md](./docs/architecture.md#hardware-integration) and
+  [docs/goals.md](./docs/goals.md#3-hardware-integration-expectations).
