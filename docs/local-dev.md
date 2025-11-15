@@ -14,6 +14,7 @@ the Bun API aligned so Fleet Manager data is ready instantly.
 - [ ] Reset + seed the database so Fleet Manager fixtures load: `supabase db reset`
 - [ ] Boot the API: `bun run start:api`
 - [ ] Hit the health endpoint to verify everything is wired: `curl http://localhost:4000/api/health`
+- [ ] Start a WorkOS session: visit `http://localhost:4000/auth/workos/login?returnTo=/fleet` and then call `/api/session` from the SPA to confirm the cookie landed
 
 ## When schema changes
 

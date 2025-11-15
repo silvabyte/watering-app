@@ -5,14 +5,14 @@ import { env } from "../../env";
 import { workos } from "../../workos";
 import { readSessionCookie } from "./session-cookie";
 
-type AuthBindings = {
+export interface AuthBindings {
   user: User | null;
   organizationId: string | null;
   sessionId: string | null;
   accessToken: string | null;
   sealedSession: string | null;
   isAuthenticated: boolean;
-};
+}
 
 const emptyAuth: AuthBindings = {
   user: null,

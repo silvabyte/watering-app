@@ -40,6 +40,18 @@ The schema of record lives in `src/db/schema.ts` (Drizzle) and the SQL artifacts
 This flow keeps Supabase Studio, Drizzle migrations, and Bun servers aligned while preserving the seed
 storyline shared across demos.
 
+## Hosted AuthKit integration
+
+- WorkOS hosts the auth UI; our Bun server just redirects users to the correct AuthKit URL via
+  `/auth/workos/login` and stores the sealed session returned to `/auth/workos/callback`.
+- Sessions are sealed with a shared `WORKOS_COOKIE_PASSWORD` and written to an HTTP-only cookie
+  (`sb.workos.session`). The `authPlugin` in `src/http/auth/plugin.ts` deserializes the cookie on every
+  request and exposes the WorkOS user/org on `ctx.auth`.
+- `/api/session` returns the authenticated WorkOS profile + organization so the Fleet Manager SPA can
+  hydrate nav state without exposing tokens to the browser.
+- `/auth/workos/logout` clears the cookie locally and hits the WorkOS logout endpoint, after which
+  users are redirected to the `WORKOS_LOGOUT_REDIRECT` URL configured in `.env`.
+
 ## Domain & Multi-Tenancy
 
 - **Entity Hierarchy** – Users (WorkOS identities) belong to organizations/tenants. Each tenant owns

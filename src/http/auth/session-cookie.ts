@@ -6,11 +6,11 @@ const BASE_COOKIE_FLAGS = [
   "SameSite=Lax",
   Bun.env.NODE_ENV === "production" ? "Secure" : null,
 ]
-  .filter(Boolean)
+  .filter((flag): flag is string => Boolean(flag))
   .join("; ");
 
 export function serializeSessionCookie(value: string) {
-  return `${SESSION_COOKIE_NAME}=${value}; Max-Age=${WEEK_IN_SECONDS}; ${BASE_COOKIE_FLAGS}`;
+  return `${SESSION_COOKIE_NAME}=${value}; Max-Age=${String(WEEK_IN_SECONDS)}; ${BASE_COOKIE_FLAGS}`;
 }
 
 export function serializeEmptySessionCookie() {

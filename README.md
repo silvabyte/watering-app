@@ -12,13 +12,14 @@ tooling expectations, then dive into [docs/goals.md](./docs/goals.md) for vision
 
 - Bun `>= 1.3.1`
 - Supabase CLI `>= 1.200.0` (install via `brew install supabase/tap/supabase` or `npm i -g supabase`)
+- WorkOS account with AuthKit enabled (grab the API Key, Client ID, webhook secret, and configure redirects)
 - Node-compatible tooling for linting/formatting (installed via `bun install`)
 - GitHub CLI (`gh`) authenticated as `silvabyte`
 
 ## Getting Started
 
 1. Copy the environment template so Supabase, Drizzle, and the Bun servers share the same
-   connection string:
+   connection string (the template now includes WorkOS AuthKit values as well):
 
    ```bash
    cp .env.example .env
@@ -52,6 +53,19 @@ tenants/properties the moment you `bun run start:api`. Adjust that seed file whe
 demo narrative. See
 [`docs/architecture.md`](./docs/architecture.md) for the Drizzle ⇄ Supabase loop and
 [`docs/local-dev.md`](./docs/local-dev.md) for the day-to-day checklist.
+
+### Hosted AuthKit workflow
+
+WorkOS serves the hosted login UI—your Bun server only needs to proxy users to the correct URL and
+store the sealed session cookie it returns.
+
+- Configure the WorkOS Dashboard to use `http://localhost:4000/auth/workos/login` as the login
+  endpoint and `http://localhost:4000/auth/workos/callback` as the redirect URI.
+- Kick off auth by navigating to `/auth/workos/login?returnTo=/fleet`. The optional `returnTo`
+  parameter must stay on the same origin.
+- Fetch `/api/session` from the SPA to hydrate user + organization data once the cookie is set.
+- Sign out via `/auth/workos/logout`—this clears the cookie locally and redirects through WorkOS to
+  the logout redirect configured in `.env`.
 
 ## Tech Stack & Approach
 
