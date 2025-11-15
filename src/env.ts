@@ -1,11 +1,23 @@
 interface EnvShape {
   DATABASE_URL: string;
   WORKOS_API_KEY: string;
+  WORKOS_CLIENT_ID: string;
   WORKOS_WEBHOOK_SECRET: string;
+  WORKOS_COOKIE_PASSWORD: string;
+  WORKOS_REDIRECT_URI: string;
+  WORKOS_LOGOUT_REDIRECT: string;
   PORT: number;
 }
 
-const requiredStrings = ["DATABASE_URL", "WORKOS_API_KEY", "WORKOS_WEBHOOK_SECRET"] as const;
+const requiredStrings = [
+  "DATABASE_URL",
+  "WORKOS_API_KEY",
+  "WORKOS_CLIENT_ID",
+  "WORKOS_WEBHOOK_SECRET",
+  "WORKOS_COOKIE_PASSWORD",
+  "WORKOS_REDIRECT_URI",
+  "WORKOS_LOGOUT_REDIRECT",
+] as const;
 
 function mustGet(key: (typeof requiredStrings)[number]): string {
   const value = Bun.env[key];
@@ -29,6 +41,10 @@ if (Number.isNaN(port)) {
 export const env: EnvShape = {
   DATABASE_URL: resolvedStrings.DATABASE_URL,
   WORKOS_API_KEY: resolvedStrings.WORKOS_API_KEY,
+  WORKOS_CLIENT_ID: resolvedStrings.WORKOS_CLIENT_ID,
   WORKOS_WEBHOOK_SECRET: resolvedStrings.WORKOS_WEBHOOK_SECRET,
+  WORKOS_COOKIE_PASSWORD: resolvedStrings.WORKOS_COOKIE_PASSWORD,
+  WORKOS_REDIRECT_URI: resolvedStrings.WORKOS_REDIRECT_URI,
+  WORKOS_LOGOUT_REDIRECT: resolvedStrings.WORKOS_LOGOUT_REDIRECT,
   PORT: port,
 } as const;
