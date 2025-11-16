@@ -8,13 +8,14 @@ import { db } from "../db/client";
 import { tenants, telemetryEvents, wateringUnits } from "../db/schema";
 import { env } from "../env";
 import { workos } from "../workos";
-import { authPlugin, emptyAuth } from "./auth/plugin";
-import type { AuthBindings } from "./auth/plugin";
+import { authenticateRequest, emptyAuth } from "./auth/request";
+import type { AuthBindings } from "./auth/request";
 import {
   readSessionCookie,
   serializeEmptySessionCookie,
   serializeSessionCookie,
 } from "./auth/session-cookie";
+import { ensureTenantForOrg, slugify } from "./tenant-scope";
 
 const DEFAULT_RETURN_PATH = "/";
 const LOGIN_ERROR_PATH = "/login?reason=auth_failed";
@@ -27,7 +28,6 @@ type AuthenticateWithCodeOptions = Parameters<
 >[0];
 
 const app = new Elysia()
-  .use(authPlugin)
   .use(
     cors({
       origin: env.FLEET_APP_BASE_URL,
@@ -91,17 +91,37 @@ const app = new Elysia()
           authenticateOptions.userAgent = userAgent;
         }
 
+        console.info("[auth/callback] Authenticating with WorkOS", {
+          hasCode: Boolean(query.code),
+          redirectPath,
+          hasIpAddress: Boolean(ipAddress),
+          hasUserAgent: Boolean(userAgent),
+        });
+
         const authResponse = await workos.userManagement.authenticateWithCode(authenticateOptions);
 
         if (!authResponse.sealedSession) {
           throw new Error("WorkOS did not return a sealed session");
         }
 
+        console.info("[auth/callback] WorkOS authenticated session", {
+          userId: authResponse.user?.id,
+          organizationId: authResponse.organizationId,
+          sessionId: authResponse.session?.id ?? null,
+        });
+
         return redirectResponse(
           redirectPath,
           serializeSessionCookie(authResponse.sealedSession, cookieDomain),
         );
-      } catch {
+      } catch (error) {
+        const detail =
+          error instanceof Error ? { message: error.message, stack: error.stack } : { error };
+        console.error("[auth/callback] Failed to authenticate with WorkOS", {
+          redirectPath,
+          statePresent: Boolean(query.state),
+          ...detail,
+        });
         return redirectResponse(LOGIN_ERROR_PATH, serializeEmptySessionCookie(cookieDomain));
       }
     },
@@ -113,7 +133,7 @@ const app = new Elysia()
     },
   )
   .get("/auth/workos/logout", async (ctx) => {
-    const auth = resolveAuthBindings(ctx);
+    const auth = await authenticateRequest(ctx.request);
     const { request } = ctx;
     const sessionData =
       auth.sealedSession ??
@@ -141,14 +161,14 @@ const app = new Elysia()
   .group("/api", (api) =>
     api
 
-      .use(authPlugin)
       .decorate("db", db)
       .get("/health", () => ({
         status: "ok",
         timestamp: new Date().toISOString(),
       }))
-      .get("/session", (ctx) => {
-        const auth = resolveAuthBindings(ctx);
+      .get("/session", async (ctx) => {
+        const auth = await authenticateRequest(ctx.request);
+
         const { set } = ctx;
         console.info("[/api/session] auth bindings", {
           hasUser: Boolean(auth.user),
@@ -171,7 +191,7 @@ const app = new Elysia()
         };
       })
       .get("/fleet", async (ctx) => {
-        const auth = resolveAuthBindings(ctx);
+        const auth = await authenticateRequest(ctx.request);
         const { set } = ctx;
 
         const organizationId = auth.organizationId;
@@ -180,8 +200,10 @@ const app = new Elysia()
           return { error: "Not authenticated" };
         }
 
-        const tenant = await db.query.tenants.findFirst({
-          where: (tenantTable, { eq }) => eq(tenantTable.workosOrgId, organizationId),
+        const tenant = await ensureTenantForOrg({
+          db,
+          organizationId,
+          personalUser: auth.user,
         });
 
         if (!tenant) {
@@ -377,14 +399,6 @@ async function upsertTenantFromOrganization(org: OrganizationPayload) {
     });
 }
 
-function slugify(value: string) {
-  return value
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/(^-|-$)+/g, "");
-}
-
 function isOrganizationEvent(event: Event): event is Extract<Event, { data: Organization }> {
   return event.event.startsWith("organization.");
 }
@@ -449,16 +463,6 @@ function getCookieDomain(parsedUrl: URL) {
     return undefined;
   }
   return host;
-}
-
-function resolveAuthBindings(context: unknown): AuthBindings {
-  if (context && typeof context === "object" && "auth" in context) {
-    const bindings = (context as { auth?: AuthBindings | null }).auth;
-    if (bindings) {
-      return bindings;
-    }
-  }
-  return emptyAuth;
 }
 
 export type App = typeof app;

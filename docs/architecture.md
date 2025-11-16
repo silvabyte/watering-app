@@ -11,8 +11,10 @@ multi-tenant watering platform is composed across backend, frontend, and hardwar
 - **API Layer** – ElysiaJS services expose REST endpoints documented via OpenAPI. Treaty generates
   fully typed clients for both the React SPA and firmware simulators, ensuring contract integrity.
 - **Authentication & Org Modeling** – WorkOS manages user identity, organization membership, and
-  session context. Backend middleware exchanges WorkOS tokens for tenant-scoped JWTs used against
-  Supabase.
+  session context. When a user signs in without a WorkOS organization, the backend deterministically
+  derives a `personal:`-prefixed organization id from their WorkOS user id so the APIs and SPA can
+  operate in solo mode. Backend middleware exchanges WorkOS tokens (or the derived personal scope) for
+  tenant-scoped JWTs used against Supabase.
 - **Persistence** – Supabase Postgres stores tenants, properties, watering units, zones, telemetry,
   and command logs. Drizzle ORM defines schemas, migrations, and query helpers that automatically
   inject tenant predicates (RLS).
@@ -75,6 +77,10 @@ storyline shared across demos.
 - **Tenant Isolation** – WorkOS organization ID becomes the tenant key stored on every Supabase table.
   Row-level security policies ensure each query includes `tenant_id = current_setting('app.tenant')`.
   Drizzle helpers set the session value before executing statements to prevent accidental leaks.
+- **Personal Tenants** – Solo operators who do not belong to a WorkOS organization are assigned a
+  synthetic `personal:{workos_user_id}` scope. The API lazily provisions a tenant row the first time
+  this scope is encountered, ensuring `/api/session` and `/api/fleet` work identically for both
+  commercial and personal users without special-case UI logic.
 - **Role Mapping** – WorkOS directory roles (Owner, Manager, Operator) map to Supabase roles that gate
   canvas editing, manual overrides, and telemetry exports. Frontend state machines consume role
   claims to conditionally render controls.
