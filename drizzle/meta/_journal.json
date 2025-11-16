@@ -8,6 +8,20 @@
       "when": 1763167240531,
       "tag": "0000_eager_titania",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1763314109758,
+      "tag": "0001_spicy_jackal",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1763323445832,
+      "tag": "0002_smiling_inertia",
+      "breakpoints": true
     }
   ]
 }

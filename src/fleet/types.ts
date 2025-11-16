@@ -30,6 +30,8 @@ export interface FleetWateringUnit {
   label: string;
   propertyId: string;
   status: "idle" | "watering" | "alert" | "unreachable";
+  lifecycle: "planned" | "live";
+  serialNumber: string | null;
   lastHeartbeatAt: string | null;
   zones: FleetZone[];
 }
@@ -45,4 +47,11 @@ export interface FleetZone {
 
 export interface ApiError extends Error {
   status?: number;
+}
+
+export interface DiscoveredHardware {
+  id: string;
+  label: string;
+  serialNumber: string;
+  signalStrength: number;
 }

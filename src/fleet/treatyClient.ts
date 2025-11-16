@@ -1,7 +1,13 @@
 import { edenTreaty } from "@elysiajs/eden";
 
 import type { App } from "../http/app";
-import type { ApiError, FleetResponse, SessionResponse } from "./types";
+import type {
+  ApiError,
+  DiscoveredHardware,
+  FleetResponse,
+  FleetWateringUnit,
+  SessionResponse,
+} from "./types";
 
 const inferredLocalApiBase =
   typeof window !== "undefined" && typeof window.location !== "undefined"
@@ -112,4 +118,28 @@ export async function fetchFleet(): Promise<FleetResponse> {
   ) as ApiError;
   err.status = result.status;
   throw err;
+}
+
+interface DiscoveryResponse {
+  devices: DiscoveredHardware[];
+}
+
+interface ActivateUnitResponse {
+  unit: FleetWateringUnit;
+}
+
+export async function discoverHardware(): Promise<DiscoveryResponse> {
+  const result = await treaty.api.hardware.discover.get({});
+  return ensureData(result);
+}
+
+export async function activateUnit(
+  unitId: string,
+  payload: { serialNumber?: string; discoveredUnitId?: string },
+): Promise<FleetWateringUnit> {
+  const result = await treaty.api.units[unitId].activate.post({
+    body: payload,
+  });
+  const response = ensureData(result) as ActivateUnitResponse;
+  return response.unit;
 }

@@ -5,7 +5,14 @@ import { Elysia, t } from "elysia";
 import { and, eq } from "drizzle-orm";
 
 import { db } from "../db/client";
-import { tenants, telemetryEvents, wateringUnits } from "../db/schema";
+import {
+  tenants,
+  telemetryEvents,
+  wateringUnits,
+  zones,
+  type WateringUnit,
+  type Zone,
+} from "../db/schema";
 import { env } from "../env";
 import { workos } from "../workos";
 import { authenticateRequest, emptyAuth } from "./auth/request";
@@ -16,6 +23,7 @@ import {
   serializeSessionCookie,
 } from "./auth/session-cookie";
 import { ensureTenantForOrg, slugify } from "./tenant-scope";
+import { listDiscoveredHardware, resolveSerialFromDiscovery } from "./hardware/discovery";
 
 const DEFAULT_RETURN_PATH = "/";
 const LOGIN_ERROR_PATH = "/login?reason=auth_failed";
@@ -234,22 +242,21 @@ const app = new Elysia()
             name: property.name,
             location: property.location,
             timezone: property.timezone,
-            wateringUnits: property.wateringUnits.map((unit) => ({
-              id: unit.id,
-              label: unit.label,
-              propertyId: unit.propertyId,
-              status: unit.status,
-              lastHeartbeatAt: unit.lastHeartbeatAt,
-              zones: unit.zones.map((zone) => ({
-                id: zone.id,
-                name: zone.name,
-                flowRateMlPerMin: zone.flowRateMlPerMin,
-                targetMoisturePct: zone.targetMoisturePct,
-                sequence: zone.sequence,
-                isActive: zone.isActive,
-              })),
-            })),
+            wateringUnits: property.wateringUnits.map(toFleetUnit),
           })),
+        };
+      })
+      .get("/hardware/discover", async (ctx) => {
+        const auth = await authenticateRequest(ctx.request);
+        const { set } = ctx;
+
+        if (!auth.user) {
+          set.status = 401;
+          return { error: "Not authenticated" };
+        }
+
+        return {
+          devices: listDiscoveredHardware(),
         };
       })
       .group("/units/:unitId", (unit) =>
@@ -338,6 +345,87 @@ const app = new Elysia()
                 tags: ["Hardware"],
               },
             },
+          )
+          .post(
+            "/activate",
+            async ({ params, body, set, request }) => {
+              const auth = await authenticateRequest(request);
+
+              if (!auth.organizationId || !auth.user) {
+                set.status = 401;
+                return { error: "Not authenticated" };
+              }
+
+              const tenant = await ensureTenantForOrg({
+                db,
+                organizationId: auth.organizationId,
+                personalUser: auth.user,
+              });
+
+              if (!tenant) {
+                set.status = 404;
+                return { error: "Tenant not found" };
+              }
+
+              const unitRecord = await db.query.wateringUnits.findFirst({
+                where: (fields, { and, eq }) =>
+                  and(eq(fields.id, params.unitId), eq(fields.tenantId, tenant.id)),
+              });
+
+              if (!unitRecord) {
+                set.status = 404;
+                return { error: "Unit not found" };
+              }
+
+              if (unitRecord.lifecycle === "live") {
+                set.status = 409;
+                return { error: "Unit already live" };
+              }
+
+              const resolvedSerial =
+                body.serialNumber ??
+                (body.discoveredUnitId
+                  ? resolveSerialFromDiscovery(body.discoveredUnitId)
+                  : null);
+
+              if (!resolvedSerial) {
+                set.status = 400;
+                return { error: "serialNumber required to activate unit" };
+              }
+
+              await db
+                .update(wateringUnits)
+                .set({
+                  lifecycle: "live",
+                  serialNumber: resolvedSerial,
+                  updatedAt: new Date(),
+                })
+                .where(
+                  and(eq(wateringUnits.id, params.unitId), eq(wateringUnits.tenantId, tenant.id)),
+                );
+
+              const hydratedUnit = await db.query.wateringUnits.findFirst({
+                where: (fields, { eq }) => eq(fields.id, params.unitId),
+                with: {
+                  zones: true,
+                },
+              });
+
+              if (!hydratedUnit) {
+                set.status = 500;
+                return { error: "Unable to hydrate updated unit" };
+              }
+
+              return {
+                unit: toFleetUnit(hydratedUnit),
+              };
+            },
+            {
+              body: t.Object({
+                serialNumber: t.Optional(t.String()),
+                discoveredUnitId: t.Optional(t.String()),
+              }),
+            },
           ),
       )
       .post("/workos/webhook", async ({ request, set }) => {
@@ -397,6 +485,26 @@ async function upsertTenantFromOrganization(org: OrganizationPayload) {
         updatedAt: new Date(),
       },
     });
+}
+
+function toFleetUnit(unit: WateringUnit & { zones: Zone[] }) {
+  return {
+    id: unit.id,
+    label: unit.label,
+    propertyId: unit.propertyId,
+    status: unit.status,
+    lifecycle: unit.lifecycle,
+    serialNumber: unit.serialNumber,
+    lastHeartbeatAt: unit.lastHeartbeatAt,
+    zones: unit.zones.map((zone) => ({
+      id: zone.id,
+      name: zone.name,
+      flowRateMlPerMin: zone.flowRateMlPerMin,
+      targetMoisturePct: zone.targetMoisturePct,
+      sequence: zone.sequence,
+      isActive: zone.isActive,
+    })),
+  };
 }
 
 function isOrganizationEvent(event: Event): event is Extract<Event, { data: Organization }> {

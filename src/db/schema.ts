@@ -14,6 +14,7 @@ import {
 import { relations } from "drizzle-orm";
 
 export const unitStatusEnum = pgEnum("unit_status", ["idle", "watering", "alert", "unreachable"]);
+export const unitLifecycleEnum = pgEnum("unit_lifecycle", ["planned", "live"]);
 export const commandStatusEnum = pgEnum("command_status", [
   "pending",
   "sent",
@@ -70,8 +71,9 @@ export const wateringUnits = pgTable(
       .notNull()
       .references(() => properties.id, { onDelete: "cascade" }),
     label: text("label").notNull(),
-    serialNumber: text("serial_number").notNull(),
+    serialNumber: text("serial_number"),
     status: unitStatusEnum("status").default("idle").notNull(),
+    lifecycle: unitLifecycleEnum("lifecycle").default("planned").notNull(),
     firmwareVersion: text("firmware_version"),
     lastHeartbeatAt: timestamp("last_heartbeat_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),

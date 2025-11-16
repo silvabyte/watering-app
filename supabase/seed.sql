@@ -17,11 +17,11 @@ VALUES
   ('c18f869d-88ee-4ab7-a468-edd9e3c5141a', '7de1a4a4-4e5a-4c5c-913b-0f944d8c5aa1', 'Mission Greenhouse', 'San Francisco, CA', 'America/Los_Angeles'),
   ('85f97eb5-4df8-41c2-9a3a-cf55d5930f12', '2b9f1a0a-6de5-4679-a53f-39c31553378f', 'Sedona Research Site', 'Sedona, AZ', 'America/Phoenix');
 
-INSERT INTO watering_units (id, tenant_id, property_id, label, serial_number, status, firmware_version, last_heartbeat_at)
+INSERT INTO watering_units (id, tenant_id, property_id, label, serial_number, status, lifecycle, firmware_version, last_heartbeat_at)
 VALUES
-  ('e3f2e6c4-3d4b-4f07-9ff7-90e1b5fcd8a2', '7de1a4a4-4e5a-4c5c-913b-0f944d8c5aa1', '3d5ac1e2-4c87-4ad9-bba0-2f1a958c8d3a', 'GH-NORTH-01', 'GH-001', 'watering', '1.12.0', now() - interval '2 minutes'),
-  ('a0a5f49d-6b7d-43df-9df4-147a7a2b9d85', '7de1a4a4-4e5a-4c5c-913b-0f944d8c5aa1', 'c18f869d-88ee-4ab7-a468-edd9e3c5141a', 'GH-SOUTH-02', 'GH-002', 'idle', '1.11.3', now() - interval '14 minutes'),
-  ('c9d819e8-0199-4ceb-86eb-e076984d4e2c', '2b9f1a0a-6de5-4679-a53f-39c31553378f', '85f97eb5-4df8-41c2-9a3a-cf55d5930f12', 'DB-UNIT-01', 'DB-001', 'alert', '1.10.1', now() - interval '45 minutes');
+  ('e3f2e6c4-3d4b-4f07-9ff7-90e1b5fcd8a2', '7de1a4a4-4e5a-4c5c-913b-0f944d8c5aa1', '3d5ac1e2-4c87-4ad9-bba0-2f1a958c8d3a', 'GH-NORTH-01', 'GH-001', 'watering', 'live', '1.12.0', now() - interval '2 minutes'),
+  ('a0a5f49d-6b7d-43df-9df4-147a7a2b9d85', '7de1a4a4-4e5a-4c5c-913b-0f944d8c5aa1', 'c18f869d-88ee-4ab7-a468-edd9e3c5141a', 'GH-SOUTH-02', NULL, 'idle', 'planned', '1.11.3', NULL),
+  ('c9d819e8-0199-4ceb-86eb-e076984d4e2c', '2b9f1a0a-6de5-4679-a53f-39c31553378f', '85f97eb5-4df8-41c2-9a3a-cf55d5930f12', 'DB-UNIT-01', 'DB-001', 'alert', 'live', '1.10.1', now() - interval '45 minutes');
 
 INSERT INTO zones (id, tenant_id, unit_id, name, flow_rate_ml_per_min, target_moisture_pct, sequence, is_active)
 VALUES

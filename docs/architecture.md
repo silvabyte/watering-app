@@ -85,6 +85,19 @@ storyline shared across demos.
   canvas editing, manual overrides, and telemetry exports. Frontend state machines consume role
   claims to conditionally render controls.
 
+## Planned → Live Lifecycle
+
+- **Storage** – `watering_units` now includes a `unit_lifecycle` enum column (`planned`, `live`). Every
+  new unit defaults to `planned` so hobbyists can model their properties before hardware is provisioned.
+- **Activation Flow** – Planned nodes surface a floating detail panel with guidance plus an action to
+  open the discovery modal. `GET /api/hardware/discover` currently returns stubbed serial numbers, and
+  `POST /api/units/:id/activate` binds the selected serial while flipping the lifecycle to `live`.
+- **UI Treatment** – Planned units render with dashed borders, muted heartbeat copy, and contextual
+  badges in both the canvas and property summaries. Live units regain telemetry and show their serial
+  numbers in the unit detail panel.
+- **Seed Data** – `supabase/seed.sql` inserts at least one planned unit alongside live units so new
+  contributors can demo the workflow immediately after `supabase db reset`.
+
 ## Hardware Integration
 
 - **Command Polling** – Units poll `GET /units/{unitId}/command` on a 5s cadence. Responses include
@@ -104,6 +117,9 @@ storyline shared across demos.
   Canvas data hydrates from `GET /tenants/:tenantId/canvas` and submits edits through patch endpoints
   that mutate Drizzle models. Canvas interactions and multi-tenant context switching are detailed in
   [docs/views.md](./views.md).
+- **Floating Action Surface** – The canvas now owns the full viewport. A floating action bar summons
+  overlay panels for properties, planned-unit details, and hardware discovery so future controls can
+  be added without reflowing the canvas or swapping routes.
 - **Unit Manager Drawer** – When a node is selected, the SPA opens a drawer with Treaty-backed queries
   for telemetry snapshots, maintenance history, and manual override commands. Optimistic updates are
   reconciled against server-side events streamed over SSE/WebSocket bridges.

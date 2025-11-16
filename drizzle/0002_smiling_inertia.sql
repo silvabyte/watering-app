@@ -1,0 +1,1 @@
+ALTER TABLE "watering_units" ALTER COLUMN "serial_number" DROP NOT NULL;
