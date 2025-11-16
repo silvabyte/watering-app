@@ -52,6 +52,21 @@ storyline shared across demos.
 - `/auth/workos/logout` clears the cookie locally and hits the WorkOS logout endpoint, after which
   users are redirected to the `WORKOS_LOGOUT_REDIRECT` URL configured in `.env`.
 
+## Fleet Manager canvas runtime
+
+- The React Flow canvas lives inside `src/fleet` and is served via Vite for local development
+  (`bun run dev:fleet`). Static builds land in `dist-fleet/` for future hosting behind Bun/Elysia.
+- `/api/fleet` aggregates tenant → property → watering unit → zone data using Drizzle relations so the
+  frontend receives a single snapshot to draw the canvas.
+- `/api/session` + `/api/fleet` requests are issued via Treaty with `credentials: "include"`. During
+  development the client targets `http://localhost:4000`, matching the host that set the WorkOS session
+  cookie.
+- `FLEET_APP_BASE_URL` controls where the Bun auth flow redirects after a successful login; set it to
+  your Vite origin in development and to the deployed SPA URL in production.
+- `VITE_API_BASE_URL` tells the Treaty client which origin to call; point it at the Bun API host
+  (default `http://localhost:4000`). When deploying the SPA separately, set this variable to your HTTPS
+  API origin and configure cookies for `SameSite=None`.
+
 ## Domain & Multi-Tenancy
 
 - **Entity Hierarchy** – Users (WorkOS identities) belong to organizations/tenants. Each tenant owns

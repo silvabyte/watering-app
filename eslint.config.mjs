@@ -17,7 +17,7 @@ export default [
   },
   js.configs.recommended,
   {
-    files: ["**/*.ts"],
+    files: ["**/*.ts", "**/*.tsx"],
     languageOptions: {
       parser: tsParser,
       parserOptions: {
@@ -27,6 +27,7 @@ export default [
       sourceType: "module",
       globals: {
         ...globals.node,
+        ...globals.browser,
         Bun: "readonly",
       },
     },

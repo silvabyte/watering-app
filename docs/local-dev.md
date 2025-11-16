@@ -15,6 +15,7 @@ the Bun API aligned so Fleet Manager data is ready instantly.
 - [ ] Boot the API: `bun run start:api`
 - [ ] Hit the health endpoint to verify everything is wired: `curl http://localhost:4000/api/health`
 - [ ] Start a WorkOS session: visit `http://localhost:4000/auth/workos/login?returnTo=/fleet` and then call `/api/session` from the SPA to confirm the cookie landed
+- [ ] Launch the Fleet Manager UI: `bun run dev:fleet` and open `http://localhost:5173` (update `FLEET_APP_BASE_URL` if you prefer a different origin). Ensure `VITE_API_BASE_URL` points at the Bun API host (default `http://localhost:4000`) so session cookies remain first-party; update it to your HTTPS API origin when deploying the SPA.
 
 ## When schema changes
 

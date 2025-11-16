@@ -6,6 +6,7 @@ interface EnvShape {
   WORKOS_COOKIE_PASSWORD: string;
   WORKOS_REDIRECT_URI: string;
   WORKOS_LOGOUT_REDIRECT: string;
+  FLEET_APP_BASE_URL: string;
   PORT: number;
 }
 
@@ -17,9 +18,12 @@ const requiredStrings = [
   "WORKOS_COOKIE_PASSWORD",
   "WORKOS_REDIRECT_URI",
   "WORKOS_LOGOUT_REDIRECT",
+  "FLEET_APP_BASE_URL",
 ] as const;
 
-function mustGet(key: (typeof requiredStrings)[number]): string {
+type RequiredStringKey = (typeof requiredStrings)[number];
+
+function mustGet(key: RequiredStringKey): string {
   const value = Bun.env[key];
   if (!value) {
     throw new Error(`Missing required environment variable: ${key}`);
@@ -27,10 +31,9 @@ function mustGet(key: (typeof requiredStrings)[number]): string {
   return value;
 }
 
-const resolvedStrings = requiredStrings.reduce<Record<string, string>>((acc, key) => {
-  acc[key] = mustGet(key);
-  return acc;
-}, {});
+const resolvedStrings = Object.fromEntries(
+  requiredStrings.map((key) => [key, mustGet(key)]),
+) as Record<RequiredStringKey, string>;
 
 const port = Number(Bun.env.PORT ?? "4000");
 
@@ -46,5 +49,6 @@ export const env: EnvShape = {
   WORKOS_COOKIE_PASSWORD: resolvedStrings.WORKOS_COOKIE_PASSWORD,
   WORKOS_REDIRECT_URI: resolvedStrings.WORKOS_REDIRECT_URI,
   WORKOS_LOGOUT_REDIRECT: resolvedStrings.WORKOS_LOGOUT_REDIRECT,
+  FLEET_APP_BASE_URL: resolvedStrings.FLEET_APP_BASE_URL,
   PORT: port,
 } as const;

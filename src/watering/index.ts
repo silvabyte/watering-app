@@ -1,5 +1,5 @@
-import { appConfig, defaultPlantSchedules } from "./config";
-import type { PlantSchedule, WateringPlan } from "./types";
+import { appConfig, defaultPlantSchedules } from "../config";
+import type { PlantSchedule, WateringPlan } from "../types";
 
 const MS_PER_DAY = 86_400_000;
 

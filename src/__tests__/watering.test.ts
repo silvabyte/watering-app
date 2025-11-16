@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { createWateringPlan } from "../index";
+import { createWateringPlan } from "../watering/index";
 import type { PlantSchedule } from "../types";
 
 const fixedNow = new Date("2025-11-14T12:00:00.000Z");

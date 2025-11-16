@@ -9,12 +9,16 @@ const BASE_COOKIE_FLAGS = [
   .filter((flag): flag is string => Boolean(flag))
   .join("; ");
 
-export function serializeSessionCookie(value: string) {
-  return `${SESSION_COOKIE_NAME}=${value}; Max-Age=${String(WEEK_IN_SECONDS)}; ${BASE_COOKIE_FLAGS}`;
+function appendDomain(domain?: string) {
+  return domain ? `; Domain=${domain}` : "";
 }
 
-export function serializeEmptySessionCookie() {
-  return `${SESSION_COOKIE_NAME}=deleted; Max-Age=0; ${BASE_COOKIE_FLAGS}`;
+export function serializeSessionCookie(value: string, domain?: string) {
+  return `${SESSION_COOKIE_NAME}=${value}; Max-Age=${String(WEEK_IN_SECONDS)}; ${BASE_COOKIE_FLAGS}${appendDomain(domain)}`;
+}
+
+export function serializeEmptySessionCookie(domain?: string) {
+  return `${SESSION_COOKIE_NAME}=deleted; Max-Age=0; ${BASE_COOKIE_FLAGS}${appendDomain(domain)}`;
 }
 
 export function readSessionCookie(headerValue: string | null): string | null {
@@ -24,8 +28,8 @@ export function readSessionCookie(headerValue: string | null): string | null {
 
   const cookies = headerValue.split(/;\s*/);
   for (const cookie of cookies) {
-    const [name, ...rest] = cookie.split("=");
-    if (name.trim() === SESSION_COOKIE_NAME) {
+    const [rawName, ...rest] = cookie.split("=");
+    if (rawName?.trim() === SESSION_COOKIE_NAME) {
       return rest.join("=");
     }
   }

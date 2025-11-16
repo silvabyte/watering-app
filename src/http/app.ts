@@ -1,4 +1,5 @@
 import type { Event, Organization } from "@workos-inc/node";
+import { cors } from "@elysiajs/cors";
 import { swagger } from "@elysiajs/swagger";
 import { Elysia, t } from "elysia";
 import { and, eq } from "drizzle-orm";
@@ -7,7 +8,7 @@ import { db } from "../db/client";
 import { tenants, telemetryEvents, wateringUnits } from "../db/schema";
 import { env } from "../env";
 import { workos } from "../workos";
-import { authPlugin } from "./auth/plugin";
+import { authPlugin, emptyAuth } from "./auth/plugin";
 import type { AuthBindings } from "./auth/plugin";
 import {
   readSessionCookie,
@@ -18,7 +19,21 @@ import {
 const DEFAULT_RETURN_PATH = "/";
 const LOGIN_ERROR_PATH = "/login?reason=auth_failed";
 
+const parsedFleetUrl = new URL(env.FLEET_APP_BASE_URL);
+const cookieDomain = getCookieDomain(parsedFleetUrl);
+
+type AuthenticateWithCodeOptions = Parameters<
+  (typeof workos.userManagement)["authenticateWithCode"]
+>[0];
+
 const app = new Elysia()
+  .use(authPlugin)
+  .use(
+    cors({
+      origin: env.FLEET_APP_BASE_URL,
+      credentials: true,
+    }),
+  )
   .use(
     swagger({
       documentation: {
@@ -32,7 +47,6 @@ const app = new Elysia()
       autoDarkMode: true,
     }),
   )
-  .use(authPlugin)
   .get(
     "/auth/workos/login",
     ({ query }) => {
@@ -40,6 +54,7 @@ const app = new Elysia()
       const authorizationUrl = workos.userManagement.getAuthorizationUrl({
         clientId: env.WORKOS_CLIENT_ID,
         redirectUri: env.WORKOS_REDIRECT_URI,
+        provider: "authkit",
         state: encodeState({ returnTo }),
       });
 
@@ -57,24 +72,37 @@ const app = new Elysia()
       const redirectPath = sanitizeReturnTo(decodeState(query.state)?.returnTo);
 
       try {
-        const authResponse = await workos.userManagement.authenticateWithCode({
+        const authenticateOptions: AuthenticateWithCodeOptions = {
           code: query.code,
           clientId: env.WORKOS_CLIENT_ID,
-          ipAddress: request.headers.get("x-forwarded-for") ?? undefined,
-          userAgent: request.headers.get("user-agent") ?? undefined,
           session: {
             sealSession: true,
             cookiePassword: env.WORKOS_COOKIE_PASSWORD,
           },
-        });
+        };
+
+        const ipAddress = request.headers.get("x-forwarded-for");
+        if (ipAddress) {
+          authenticateOptions.ipAddress = ipAddress;
+        }
+
+        const userAgent = request.headers.get("user-agent");
+        if (userAgent) {
+          authenticateOptions.userAgent = userAgent;
+        }
+
+        const authResponse = await workos.userManagement.authenticateWithCode(authenticateOptions);
 
         if (!authResponse.sealedSession) {
           throw new Error("WorkOS did not return a sealed session");
         }
 
-        return redirectResponse(redirectPath, serializeSessionCookie(authResponse.sealedSession));
+        return redirectResponse(
+          redirectPath,
+          serializeSessionCookie(authResponse.sealedSession, cookieDomain),
+        );
       } catch {
-        return redirectResponse(LOGIN_ERROR_PATH, serializeEmptySessionCookie());
+        return redirectResponse(LOGIN_ERROR_PATH, serializeEmptySessionCookie(cookieDomain));
       }
     },
     {
@@ -85,14 +113,14 @@ const app = new Elysia()
     },
   )
   .get("/auth/workos/logout", async (ctx) => {
-    const auth = ctx.auth as AuthBindings;
+    const auth = resolveAuthBindings(ctx);
     const { request } = ctx;
     const sessionData =
       auth.sealedSession ??
       readSessionCookie(request.headers.get("cookie")) ??
       readSessionCookie(request.headers.get("Cookie"));
 
-    const clearedCookie = serializeEmptySessionCookie();
+    const clearedCookie = serializeEmptySessionCookie(cookieDomain);
 
     if (!sessionData) {
       return redirectResponse(env.WORKOS_LOGOUT_REDIRECT, clearedCookie);
@@ -112,17 +140,24 @@ const app = new Elysia()
   })
   .group("/api", (api) =>
     api
+
+      .use(authPlugin)
       .decorate("db", db)
       .get("/health", () => ({
         status: "ok",
         timestamp: new Date().toISOString(),
       }))
       .get("/session", (ctx) => {
-        const auth = ctx.auth as AuthBindings;
+        const auth = resolveAuthBindings(ctx);
         const { set } = ctx;
+        console.info("[/api/session] auth bindings", {
+          hasUser: Boolean(auth.user),
+          organizationId: auth.organizationId,
+          sessionId: auth.sessionId,
+        });
         if (!auth.user) {
           set.status = 401;
-          return { user: null };
+          return { user: null, organizationId: null };
         }
 
         return {
@@ -133,6 +168,66 @@ const app = new Elysia()
             lastName: auth.user.lastName,
           },
           organizationId: auth.organizationId,
+        };
+      })
+      .get("/fleet", async (ctx) => {
+        const auth = resolveAuthBindings(ctx);
+        const { set } = ctx;
+
+        const organizationId = auth.organizationId;
+        if (!organizationId) {
+          set.status = 401;
+          return { error: "Not authenticated" };
+        }
+
+        const tenant = await db.query.tenants.findFirst({
+          where: (tenantTable, { eq }) => eq(tenantTable.workosOrgId, organizationId),
+        });
+
+        if (!tenant) {
+          set.status = 404;
+          return { error: "Tenant not found" };
+        }
+
+        const fleetProperties = await db.query.properties.findMany({
+          where: (propertyTable, { eq }) => eq(propertyTable.tenantId, tenant.id),
+          with: {
+            wateringUnits: {
+              with: {
+                zones: true,
+              },
+            },
+          },
+          orderBy: (propertyTable, { asc }) => asc(propertyTable.createdAt),
+        });
+
+        return {
+          tenant: {
+            id: tenant.id,
+            name: tenant.name,
+            slug: tenant.slug,
+          },
+          properties: fleetProperties.map((property) => ({
+            id: property.id,
+            name: property.name,
+            location: property.location,
+            timezone: property.timezone,
+            wateringUnits: property.wateringUnits.map((unit) => ({
+              id: unit.id,
+              label: unit.label,
+              propertyId: unit.propertyId,
+              status: unit.status,
+              lastHeartbeatAt: unit.lastHeartbeatAt,
+              zones: unit.zones.map((zone) => ({
+                id: zone.id,
+                name: zone.name,
+                flowRateMlPerMin: zone.flowRateMlPerMin,
+                targetMoisturePct: zone.targetMoisturePct,
+                sequence: zone.sequence,
+                isActive: zone.isActive,
+              })),
+            })),
+          })),
         };
       })
       .group("/units/:unitId", (unit) =>
@@ -328,7 +423,8 @@ function decodeState(value?: string | null): AuthStatePayload | null {
 }
 
 function redirectResponse(location: string, cookie?: string) {
-  const headers = new Headers({ Location: location });
+  const resolvedLocation = resolveRedirectLocation(location);
+  const headers = new Headers({ Location: resolvedLocation });
   if (cookie) {
     headers.append("Set-Cookie", cookie);
   }
@@ -337,6 +433,32 @@ function redirectResponse(location: string, cookie?: string) {
     status: 302,
     headers,
   });
+}
+
+function resolveRedirectLocation(destination: string) {
+  if (destination.startsWith("/")) {
+    const base = env.FLEET_APP_BASE_URL.replace(/\/$/, "");
+    return `${base}${destination}`;
+  }
+  return destination;
+}
+
+function getCookieDomain(parsedUrl: URL) {
+  const host = parsedUrl.hostname;
+  if (!host.includes(".") || host === "localhost") {
+    return undefined;
+  }
+  return host;
+}
+
+function resolveAuthBindings(context: unknown): AuthBindings {
+  if (context && typeof context === "object" && "auth" in context) {
+    const bindings = (context as { auth?: AuthBindings | null }).auth;
+    if (bindings) {
+      return bindings;
+    }
+  }
+  return emptyAuth;
 }
 
 export type App = typeof app;

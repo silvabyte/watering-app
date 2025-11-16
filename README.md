@@ -12,14 +12,16 @@ tooling expectations, then dive into [docs/goals.md](./docs/goals.md) for vision
 
 - Bun `>= 1.3.1`
 - Supabase CLI `>= 1.200.0` (install via `brew install supabase/tap/supabase` or `npm i -g supabase`)
-- WorkOS account with AuthKit enabled (grab the API Key, Client ID, webhook secret, and configure redirects)
+- WorkOS account with AuthKit enabled (grab the API Key, Client ID, webhook secret, configure the hosted login + logout redirects, and set `FLEET_APP_BASE_URL` to your frontend origin)
 - Node-compatible tooling for linting/formatting (installed via `bun install`)
 - GitHub CLI (`gh`) authenticated as `silvabyte`
 
 ## Getting Started
 
 1. Copy the environment template so Supabase, Drizzle, and the Bun servers share the same
-   connection string (the template now includes WorkOS AuthKit values as well):
+   connection string (the template now includes WorkOS AuthKit, `FLEET_APP_BASE_URL`, and
+   `VITE_API_BASE_URL` entries—`VITE_API_BASE_URL` should point to your Bun API origin, e.g.
+   `http://localhost:4000` during development):
 
    ```bash
    cp .env.example .env
@@ -67,6 +69,18 @@ store the sealed session cookie it returns.
 - Sign out via `/auth/workos/logout`—this clears the cookie locally and redirects through WorkOS to
   the logout redirect configured in `.env`.
 
+### Fleet Manager canvas (React Flow)
+
+- Ensure Supabase is running (`bun run supabase:start`), apply migrations/seed, and boot the Bun API
+  via `bun run start:api`.
+- Start the React Flow-powered Fleet Manager UI with `bun run dev:fleet`, then open
+  `http://localhost:5173`.
+- After signing in via the WorkOS flow, the frontend calls `/api/session` and `/api/fleet` via
+  Treaty. `VITE_API_BASE_URL` ensures those requests hit the Bun host that issued the session cookie
+  (defaults to `http://localhost:4000`). When deploying the SPA under a different domain, set that
+  variable to your HTTPS API origin so cookies remain valid. Use the refresh button in the UI to pull
+  the latest Drizzle state.
+
 ## Tech Stack & Approach
 
 - **ElysiaJS + OpenAPI** – REST services with typed routing, validation, and schema publishing.
@@ -94,6 +108,7 @@ store the sealed session cookie it returns.
 - `bun run db:sync [full|generate|migrate]` – run the Drizzle → Supabase loop with `.env` preloaded
 - `bun run db:push` – regenerate SQL and push the schema through the Supabase CLI using `DATABASE_URL`
 - `bun run supabase:start|stop|status` – manage the local Supabase stack without retyping CLI commands
+- `bun run dev:fleet` / `bun run build:fleet` – run or build the Vite-powered Fleet Manager canvas UI
 
 ## Testing Strategy
 

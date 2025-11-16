@@ -26,7 +26,15 @@ if (!process.env.DATABASE_URL) {
   process.exit(1);
 }
 
-const sequence = sequences[modeArg] ?? sequences.full;
+let sequence = sequences[modeArg];
+if (!sequence) {
+  console.warn(`[drizzle-sync] Unknown mode "${modeArg}", defaulting to full sequence`);
+  sequence = sequences.full;
+}
+const selectedSequence = sequence ?? sequences.full;
+if (!selectedSequence) {
+  throw new Error("[drizzle-sync] Failed to resolve command sequence");
+}
 
 async function runStep(step: StepName) {
   const { label, cmd } = stepCommands[step];
@@ -46,7 +54,7 @@ async function runStep(step: StepName) {
   }
 }
 
-await sequence.reduce(async (prev, step) => {
+await selectedSequence.reduce(async (prev, step) => {
   await prev;
   await runStep(step);
 }, Promise.resolve());
