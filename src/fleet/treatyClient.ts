@@ -4,6 +4,7 @@ import type { App } from "../http/app";
 import type {
   ApiError,
   DiscoveredHardware,
+  FleetProperty,
   FleetResponse,
   FleetWateringUnit,
   SessionResponse,
@@ -25,6 +26,9 @@ const apiBase =
 const treaty = edenTreaty<App>(apiBase, {
   $fetch: {
     credentials: "include",
+    headers: {
+      "Content-Type": "application/json",
+    },
   },
 });
 
@@ -131,6 +135,39 @@ interface ActivateUnitResponse {
 export async function discoverHardware(): Promise<DiscoveryResponse> {
   const result = await treaty.api.hardware.discover.get({});
   return ensureData(result);
+}
+
+interface CreatePropertyPayload {
+  name: string;
+  location?: string;
+  timezone?: string;
+}
+
+interface CreatePropertyResponse {
+  property: FleetProperty;
+}
+
+export async function createProperty(payload: CreatePropertyPayload): Promise<FleetProperty> {
+  const result = await treaty.api.properties.post({
+    body: payload,
+  });
+  const response = ensureData(result) as CreatePropertyResponse;
+  return response.property;
+}
+
+interface CreatePlannedUnitResponse {
+  propertyId: string;
+  unit: FleetWateringUnit;
+}
+
+export async function createPlannedUnit(
+  propertyId: string,
+  payload: { label: string },
+): Promise<CreatePlannedUnitResponse> {
+  const result = await treaty.api.properties[propertyId].units.post({
+    body: payload,
+  });
+  return ensureData(result) as CreatePlannedUnitResponse;
 }
 
 export async function activateUnit(

@@ -9,6 +9,7 @@ import {
   tenants,
   telemetryEvents,
   wateringUnits,
+  properties,
   zones,
   type WateringUnit,
   type Zone,
@@ -246,6 +247,147 @@ const app = new Elysia()
           })),
         };
       })
+      .post(
+        "/properties",
+        async ({ body, set, request }) => {
+          const auth = await authenticateRequest(request);
+
+          if (!auth.organizationId || !auth.user) {
+            set.status = 401;
+            return { error: "Not authenticated" };
+          }
+
+          const tenant = await ensureTenantForOrg({
+            db,
+            organizationId: auth.organizationId,
+            personalUser: auth.user,
+          });
+
+          if (!tenant) {
+            set.status = 404;
+            return { error: "Tenant not found" };
+          }
+
+          const trimmedName = body.name.trim();
+          if (!trimmedName) {
+            set.status = 400;
+            return { error: "Property name is required" };
+          }
+
+          const inserted = await db
+            .insert(properties)
+            .values({
+              tenantId: tenant.id,
+              name: trimmedName,
+              location: body.location?.trim() || null,
+              timezone: body.timezone?.trim() || "UTC",
+            })
+            .returning();
+
+          const property = inserted.at(0);
+
+          if (!property) {
+            set.status = 500;
+            return { error: "Unable to create property" };
+          }
+
+          return {
+            property: {
+              id: property.id,
+              name: property.name,
+              location: property.location,
+              timezone: property.timezone,
+              wateringUnits: [],
+            },
+          };
+        },
+        {
+          body: t.Object({
+            name: t.String({ minLength: 1 }),
+            location: t.Optional(t.String()),
+            timezone: t.Optional(t.String()),
+          }),
+        },
+      )
+      .post(
+        "/properties/:propertyId/units",
+        async ({ params, body, set, request }) => {
+          const auth = await authenticateRequest(request);
+
+          if (!auth.organizationId || !auth.user) {
+            set.status = 401;
+            return { error: "Not authenticated" };
+          }
+
+          const tenant = await ensureTenantForOrg({
+            db,
+            organizationId: auth.organizationId,
+            personalUser: auth.user,
+          });
+
+          if (!tenant) {
+            set.status = 404;
+            return { error: "Tenant not found" };
+          }
+
+          const property = await db.query.properties.findFirst({
+            where: (fields, { and, eq }) =>
+              and(eq(fields.id, params.propertyId), eq(fields.tenantId, tenant.id)),
+          });
+
+          if (!property) {
+            set.status = 404;
+            return { error: "Property not found" };
+          }
+
+          const trimmedLabel = body.label.trim();
+          if (!trimmedLabel) {
+            set.status = 400;
+            return { error: "Unit label is required" };
+          }
+
+          const inserted = await db
+            .insert(wateringUnits)
+            .values({
+              tenantId: tenant.id,
+              propertyId: property.id,
+              label: trimmedLabel,
+              status: "idle",
+              lifecycle: "planned",
+              serialNumber: null,
+            })
+            .returning();
+
+          const created = inserted.at(0);
+
+          if (!created) {
+            set.status = 500;
+            return { error: "Unable to create watering unit" };
+          }
+
+          const hydratedUnit = await db.query.wateringUnits.findFirst({
+            where: (fields, { eq }) => eq(fields.id, created.id),
+            with: {
+              zones: true,
+            },
+          });
+
+          if (!hydratedUnit) {
+            set.status = 500;
+            return { error: "Unable to load created unit" };
+          }
+
+          return {
+            unit: toFleetUnit(hydratedUnit),
+            propertyId: property.id,
+          };
+        },
+        {
+          body: t.Object({
+            label: t.String({ minLength: 1 }),
+          }),
+        },
+      )
       .get("/hardware/discover", async (ctx) => {
         const auth = await authenticateRequest(ctx.request);
         const { set } = ctx;

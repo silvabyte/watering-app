@@ -9,8 +9,19 @@ import clsx from "clsx";
 import { useEffect, useMemo, useState, type MouseEventHandler, type ReactNode } from "react";
 
 import { FleetCanvas, type UnitSelectionPayload } from "./components/FleetCanvas";
-import { activateUnit, discoverHardware, fetchFleet, fetchSession } from "./treatyClient";
-import type { ApiError, DiscoveredHardware, FleetProperty } from "./types";
+import {
+  activateUnit,
+  createPlannedUnit,
+  createProperty,
+  discoverHardware,
+  fetchFleet,
+  fetchSession,
+} from "./treatyClient";
+import type {
+  ApiError,
+  DiscoveredHardware,
+  FleetProperty,
+} from "./types";
 
 const queryClient = new QueryClient();
 
@@ -45,6 +56,23 @@ function FleetApp() {
     queryFn: discoverHardware,
     enabled: activePanel === "discover",
     refetchOnWindowFocus: false,
+  });
+
+  const propertyMutation = useMutation({
+    mutationFn: createProperty,
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["fleet"] });
+      setActivePanel(null);
+    },
+  });
+
+  const plannedUnitMutation = useMutation({
+    mutationFn: async (payload: { propertyId: string; label: string }) =>
+      createPlannedUnit(payload.propertyId, { label: payload.label }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["fleet"] });
+      setActivePanel(null);
+    },
   });
 
   const activationMutation = useMutation({
@@ -149,6 +177,7 @@ function FleetApp() {
   };
 
   const withPanel = activePanel !== null;
+  const canCreateUnit = fleet.properties.length > 0;
 
   return (
     <div className="fleet-stage">
@@ -187,6 +216,8 @@ function FleetApp() {
 
       <ActionBar
         onOpenProperties={() => setActivePanel("properties")}
+        onCreateProperty={() => setActivePanel("createProperty")}
+        onCreateUnit={() => canCreateUnit && setActivePanel("createUnit")}
         onOpenDiscover={() => {
           if (canDiscover) {
             setActivePanel("discover");
@@ -195,7 +226,37 @@ function FleetApp() {
         onOpenUnitDetails={() => selectedUnit && setActivePanel("unitDetails")}
         hasSelection={Boolean(selectedUnit)}
         canDiscover={canDiscover}
+        canCreateUnit={canCreateUnit}
       />
+      {activePanel === "createProperty" ? (
+        <FloatingPanel title="New property" onClose={closePanel}>
+          <CreatePropertyPanel
+            isSubmitting={propertyMutation.isPending}
+            error={
+              propertyMutation.error instanceof Error
+                ? propertyMutation.error.message
+                : null
+            }
+            onSubmit={(payload) => propertyMutation.mutate(payload)}
+          />
+        </FloatingPanel>
+      ) : null}
+
+      {activePanel === "createUnit" ? (
+        <FloatingPanel title="New planned unit" onClose={closePanel}>
+          <CreateUnitPanel
+            properties={fleet.properties}
+            isSubmitting={plannedUnitMutation.isPending}
+            error={
+              plannedUnitMutation.error instanceof Error
+                ? plannedUnitMutation.error.message
+                : null
+            }
+            onSubmit={(payload) => plannedUnitMutation.mutate(payload)}
+          />
+        </FloatingPanel>
+      ) : null}
+
 
       {withPanel && <div className="floating-panel-backdrop" onClick={closePanel} />}
 
@@ -471,6 +532,142 @@ function DiscoveryPanel({
   );
 }
 
+function CreatePropertyPanel({
+  isSubmitting,
+  error,
+  onSubmit,
+}: {
+  isSubmitting: boolean;
+  error: string | null;
+  onSubmit: (payload: { name: string; location?: string; timezone?: string }) => void;
+}) {
+  const [name, setName] = useState("");
+  const [location, setLocation] = useState("");
+  const defaultTz = useMemo(
+    () => Intl.DateTimeFormat().resolvedOptions().timeZone ?? "UTC",
+    [],
+  );
+  const [timezone, setTimezone] = useState(defaultTz);
+
+  const handleSubmit = () => {
+    if (!name.trim()) {
+      return;
+    }
+    onSubmit({
+      name: name.trim(),
+      location: location.trim() || undefined,
+      timezone: timezone.trim() || undefined,
+    });
+  };
+
+  return (
+    <div className="form-stack">
+      <label>
+        <span>Name</span>
+        <input
+          type="text"
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          placeholder="e.g., Mission Greenhouse"
+        />
+      </label>
+      <label>
+        <span>Location</span>
+        <input
+          type="text"
+          value={location}
+          onChange={(event) => setLocation(event.target.value)}
+          placeholder="City, State"
+        />
+      </label>
+      <label>
+        <span>Timezone</span>
+        <input
+          type="text"
+          value={timezone}
+          onChange={(event) => setTimezone(event.target.value)}
+          placeholder="America/Los_Angeles"
+        />
+      </label>
+      {error && <p className="error-text">{error}</p>}
+      <button
+        className="button-pill primary"
+        type="button"
+        disabled={!name.trim() || isSubmitting}
+        onClick={handleSubmit}
+      >
+        {isSubmitting ? "Creating…" : "Create property"}
+      </button>
+    </div>
+  );
+}
+
+function CreateUnitPanel({
+  properties,
+  isSubmitting,
+  error,
+  onSubmit,
+}: {
+  properties: FleetProperty[];
+  isSubmitting: boolean;
+  error: string | null;
+  onSubmit: (payload: { propertyId: string; label: string }) => void;
+}) {
+  const initialPropertyId = properties.at(0)?.id ?? "";
+  const [propertyId, setPropertyId] = useState(initialPropertyId);
+  const [label, setLabel] = useState("");
+
+  useEffect(() => {
+    if (!propertyId && properties.length > 0) {
+      setPropertyId(properties[0].id);
+    }
+  }, [properties, propertyId]);
+
+  const handleSubmit = () => {
+    if (!label.trim() || !propertyId) {
+      return;
+    }
+    onSubmit({ propertyId, label: label.trim() });
+  };
+
+  return (
+    <div className="form-stack">
+      <label>
+        <span>Property</span>
+        <select
+          value={propertyId}
+          onChange={(event) => setPropertyId(event.target.value)}
+          disabled={properties.length === 0}
+        >
+          {properties.map((property) => (
+            <option key={property.id} value={property.id}>
+              {property.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        <span>Unit label</span>
+        <input
+          type="text"
+          value={label}
+          onChange={(event) => setLabel(event.target.value)}
+          placeholder="e.g., GH-NORTH-01"
+        />
+      </label>
+      {error && <p className="error-text">{error}</p>}
+      <button
+        className="button-pill primary"
+        type="button"
+        disabled={!label.trim() || !propertyId || isSubmitting}
+        onClick={handleSubmit}
+      >
+        {isSubmitting ? "Creating…" : "Create planned unit"}
+      </button>
+    </div>
+  );
+}
+
 interface DiscoveryPanelProps {
   devices: DiscoveredHardware[];
   isLoading: boolean;
@@ -510,21 +707,33 @@ function StatePanel({
 
 function ActionBar({
   onOpenProperties,
+  onCreateProperty,
+  onCreateUnit,
   onOpenDiscover,
   onOpenUnitDetails,
   hasSelection,
   canDiscover,
+  canCreateUnit,
 }: {
   onOpenProperties: () => void;
+  onCreateProperty: () => void;
+  onCreateUnit: () => void;
   onOpenDiscover: () => void;
   onOpenUnitDetails: () => void;
   hasSelection: boolean;
   canDiscover: boolean;
+  canCreateUnit: boolean;
 }) {
   return (
     <div className="fleet-action-bar">
       <button type="button" onClick={onOpenProperties}>
         Properties
+      </button>
+      <button type="button" onClick={onCreateProperty}>
+        Add property
+      </button>
+      <button type="button" onClick={onCreateUnit} disabled={!canCreateUnit}>
+        Add planned unit
       </button>
       <button type="button" onClick={onOpenDiscover} disabled={!canDiscover}>
         Discover devices
