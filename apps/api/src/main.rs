@@ -35,6 +35,7 @@ async fn main() {
 
     // Build router
     let app = Router::new()
+        .route("/", get(health))
         .route("/health", get(health))
         .route("/api/health", get(health))
         .layer(cors);
