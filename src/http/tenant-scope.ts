@@ -1,5 +1,4 @@
 import type { User } from "@workos-inc/node";
-import { eq } from "drizzle-orm";
 
 import type { Database } from "../db/client";
 import { tenants, type Tenant } from "../db/schema";
@@ -74,8 +73,9 @@ export async function ensureTenantForOrg(params: {
     })
     .returning();
 
-  if (inserted.length > 0) {
-    return inserted[0];
+  const createdTenant = inserted.at(0);
+  if (createdTenant) {
+    return createdTenant;
   }
 
   return findTenant(db, organizationId);
@@ -90,9 +90,10 @@ export function slugify(value: string): string {
 }
 
 async function findTenant(db: Database, organizationId: string) {
-  return db.query.tenants.findFirst({
+  const tenant = await db.query.tenants.findFirst({
     where: (tenantTable, { eq }) => eq(tenantTable.workosOrgId, organizationId),
   });
+  return tenant ?? null;
 }
 
 function resolvePersonalHandle(user: User): string {

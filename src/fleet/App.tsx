@@ -17,11 +17,7 @@ import {
   fetchFleet,
   fetchSession,
 } from "./treatyClient";
-import type {
-  ApiError,
-  DiscoveredHardware,
-  FleetProperty,
-} from "./types";
+import type { ApiError, DiscoveredHardware, FleetProperty } from "./types";
 
 const queryClient = new QueryClient();
 
@@ -34,7 +30,7 @@ export function App() {
 }
 
 function FleetApp() {
-  const [activePanel, setActivePanel] = useState<PanelView>(null);
+  const [panelView, setPanelView] = useState<PanelView>({ type: "none" });
   const [selectedUnit, setSelectedUnit] = useState<UnitSelectionPayload | null>(null);
   const queryClient = useQueryClient();
 
@@ -54,7 +50,7 @@ function FleetApp() {
   const discoveryQuery = useQuery({
     queryKey: ["hardware", "discover"],
     queryFn: discoverHardware,
-    enabled: activePanel === "discover",
+    enabled: panelView.type === "discover",
     refetchOnWindowFocus: false,
   });
 
@@ -62,7 +58,7 @@ function FleetApp() {
     mutationFn: createProperty,
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["fleet"] });
-      setActivePanel(null);
+      setPanelView({ type: "none" });
     },
   });
 
@@ -71,7 +67,7 @@ function FleetApp() {
       createPlannedUnit(payload.propertyId, { label: payload.label }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["fleet"] });
-      setActivePanel(null);
+      setPanelView({ type: "none" });
     },
   });
 
@@ -80,17 +76,24 @@ function FleetApp() {
       unitId: string;
       serialNumber?: string;
       discoveredUnitId?: string;
-    }) =>
-      activateUnit(payload.unitId, {
-        serialNumber: payload.serialNumber,
-        discoveredUnitId: payload.discoveredUnitId,
-      }),
+    }) => {
+      const requestBody: { serialNumber?: string; discoveredUnitId?: string } = {};
+      if (payload.serialNumber) {
+        requestBody.serialNumber = payload.serialNumber;
+      }
+      if (payload.discoveredUnitId) {
+        requestBody.discoveredUnitId = payload.discoveredUnitId;
+      }
+      return activateUnit(payload.unitId, requestBody);
+    },
     onSuccess: async (updatedUnit) => {
       await queryClient.invalidateQueries({ queryKey: ["fleet"] });
       setSelectedUnit((prev) =>
-        prev && prev.unit.id === updatedUnit.id ? { ...prev, unit: { ...prev.unit, ...updatedUnit } } : prev,
+        prev && prev.unit.id === updatedUnit.id
+          ? { ...prev, unit: { ...prev.unit, ...updatedUnit } }
+          : prev,
       );
-      setActivePanel("unitDetails");
+      setPanelView({ type: "unitDetails" });
     },
   });
 
@@ -126,7 +129,9 @@ function FleetApp() {
         title="Unable to load the session"
         subtitle="We could not verify your WorkOS session. Try again or contact support if the issue persists."
         actionLabel="Retry"
-        onAction={() => void sessionQuery.refetch()}
+        onAction={() => {
+          void sessionQuery.refetch();
+        }}
       />
     );
   }
@@ -146,7 +151,9 @@ function FleetApp() {
         title="Fleet data unavailable"
         subtitle="We couldn't fetch fleet data for your tenant. Try refreshing."
         actionLabel="Reload"
-        onAction={() => void fleetQuery.refetch()}
+        onAction={() => {
+          void fleetQuery.refetch();
+        }}
       />
     );
   }
@@ -160,23 +167,28 @@ function FleetApp() {
     );
   }
 
-  const canDiscover = Boolean(selectedUnit && selectedUnit.unit.lifecycle === "planned");
+  const canDiscover = selectedUnit?.unit.lifecycle === "planned";
   const activationError =
     activationMutation.error instanceof Error ? activationMutation.error.message : null;
 
-  const closePanel = () => setActivePanel(null);
+  const openPanel = (type: PanelType) => {
+    setPanelView({ type });
+  };
+  const closePanel = () => {
+    setPanelView({ type: "none" });
+  };
   const handleUnitSelect = (selection: UnitSelectionPayload) => {
     setSelectedUnit(selection);
-    setActivePanel("unitDetails");
+    openPanel("unitDetails");
   };
   const handleCanvasClear = () => {
     setSelectedUnit(null);
-    if (activePanel === "unitDetails") {
-      setActivePanel(null);
+    if (panelView.type === "unitDetails") {
+      closePanel();
     }
   };
 
-  const withPanel = activePanel !== null;
+  const withPanel = panelView.type !== "none";
   const canCreateUnit = fleet.properties.length > 0;
 
   return (
@@ -215,67 +227,79 @@ function FleetApp() {
       </div>
 
       <ActionBar
-        onOpenProperties={() => setActivePanel("properties")}
-        onCreateProperty={() => setActivePanel("createProperty")}
-        onCreateUnit={() => canCreateUnit && setActivePanel("createUnit")}
-        onOpenDiscover={() => {
-          if (canDiscover) {
-            setActivePanel("discover");
+        onOpenProperties={() => {
+          openPanel("properties");
+        }}
+        onCreateProperty={() => {
+          openPanel("createProperty");
+        }}
+        onCreateUnit={() => {
+          if (canCreateUnit) {
+            openPanel("createUnit");
           }
         }}
-        onOpenUnitDetails={() => selectedUnit && setActivePanel("unitDetails")}
+        onOpenDiscover={() => {
+          if (canDiscover) {
+            openPanel("discover");
+          }
+        }}
+        onOpenUnitDetails={() => {
+          if (selectedUnit) {
+            openPanel("unitDetails");
+          }
+        }}
         hasSelection={Boolean(selectedUnit)}
         canDiscover={canDiscover}
         canCreateUnit={canCreateUnit}
       />
-      {activePanel === "createProperty" ? (
+
+      {panelView.type === "createProperty" ? (
         <FloatingPanel title="New property" onClose={closePanel}>
           <CreatePropertyPanel
             isSubmitting={propertyMutation.isPending}
-            error={
-              propertyMutation.error instanceof Error
-                ? propertyMutation.error.message
-                : null
-            }
-            onSubmit={(payload) => propertyMutation.mutate(payload)}
+            error={propertyMutation.error instanceof Error ? propertyMutation.error.message : null}
+            onSubmit={(payload) => {
+              propertyMutation.mutate(payload);
+            }}
           />
         </FloatingPanel>
       ) : null}
 
-      {activePanel === "createUnit" ? (
+      {panelView.type === "createUnit" ? (
         <FloatingPanel title="New planned unit" onClose={closePanel}>
           <CreateUnitPanel
             properties={fleet.properties}
             isSubmitting={plannedUnitMutation.isPending}
             error={
-              plannedUnitMutation.error instanceof Error
-                ? plannedUnitMutation.error.message
-                : null
+              plannedUnitMutation.error instanceof Error ? plannedUnitMutation.error.message : null
             }
-            onSubmit={(payload) => plannedUnitMutation.mutate(payload)}
+            onSubmit={(payload) => {
+              plannedUnitMutation.mutate(payload);
+            }}
           />
         </FloatingPanel>
       ) : null}
 
-
       {withPanel && <div className="floating-panel-backdrop" onClick={closePanel} />}
 
-      {activePanel === "properties" ? (
+      {panelView.type === "properties" ? (
         <FloatingPanel title="Properties" onClose={closePanel}>
           <PropertySummary properties={fleet.properties} />
         </FloatingPanel>
       ) : null}
 
-      {activePanel === "unitDetails" && selectedUnit ? (
+      {panelView.type === "unitDetails" && selectedUnit ? (
         <FloatingPanel title={selectedUnit.unit.label} onClose={closePanel}>
           <UnitDetailsPanel
             selection={selectedUnit}
-            onRequestDiscovery={() => setActivePanel("discover")}
+            onRequestDiscovery={() => {
+              openPanel("discover");
+            }}
           />
         </FloatingPanel>
       ) : null}
 
-      {activePanel === "discover" ? (
+      {panelView.type === "discover" ? (
         <FloatingPanel title="Discover nearby hardware" onClose={closePanel}>
           <DiscoveryPanel
             devices={discoveryQuery.data?.devices ?? []}
@@ -357,7 +381,9 @@ function PropertySummary({ properties }: { properties: FleetProperty[] }) {
               <div className="properties-panel__card-header">
                 <div>
                   <p className="properties-panel__name">{property.name}</p>
-                  <p className="properties-panel__location">{property.location ?? "Location TBD"}</p>
+                  <p className="properties-panel__location">
+                    {property.location ?? "Location TBD"}
+                  </p>
                 </div>
                 <div className="properties-panel__chips">
                   <span className="properties-panel__chip is-live">Live {liveUnits}</span>
@@ -497,7 +523,9 @@ function DiscoveryPanel({
               className={clsx("discovery-panel__device", {
                 "is-selected": selectedDeviceId === device.id,
               })}
-              onClick={() => setSelectedDeviceId(device.id)}
+              onClick={() => {
+                setSelectedDeviceId(device.id);
+              }}
             >
               <div>
                 <p className="discovery-panel__device-name">{device.label}</p>
@@ -522,7 +550,11 @@ function DiscoveryPanel({
           className="button-pill primary"
           type="button"
           disabled={!canActivate || !selectedDevice || isActivating}
-          onClick={() => selectedDevice && onActivate(selectedDevice)}
+          onClick={() => {
+            if (selectedDevice) {
+              onActivate(selectedDevice);
+            }
+          }}
         >
           {isActivating ? "Linking…" : "Link device"}
         </button>
@@ -543,21 +575,40 @@ function CreatePropertyPanel({
 }) {
   const [name, setName] = useState("");
   const [location, setLocation] = useState("");
-  const defaultTz = useMemo(
-    () => Intl.DateTimeFormat().resolvedOptions().timeZone ?? "UTC",
-    [],
-  );
+  const defaultTz = useMemo(() => {
+    const resolvedZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    return typeof resolvedZone === "string" && resolvedZone.length > 0 ? resolvedZone : "UTC";
+  }, []);
   const [timezone, setTimezone] = useState(defaultTz);
 
+  const normalizeOptionalText = (value: string) => {
+    const trimmed = value.trim();
+    return trimmed.length > 0 ? trimmed : undefined;
+  };
+
   const handleSubmit = () => {
-    if (!name.trim()) {
+    const trimmedName = name.trim();
+    if (!trimmedName) {
       return;
     }
-    onSubmit({
-      name: name.trim(),
-      location: location.trim() || undefined,
-      timezone: timezone.trim() || undefined,
-    });
+
+    const payload: {
+      name: string;
+      location?: string;
+      timezone?: string;
+    } = { name: trimmedName };
+
+    const normalizedLocation = normalizeOptionalText(location);
+    if (normalizedLocation) {
+      payload.location = normalizedLocation;
+    }
+
+    const normalizedTimezone = normalizeOptionalText(timezone);
+    if (normalizedTimezone) {
+      payload.timezone = normalizedTimezone;
+    }
+
+    onSubmit(payload);
   };
 
   return (
@@ -567,7 +618,9 @@ function CreatePropertyPanel({
         <input
           type="text"
           value={name}
-          onChange={(event) => setName(event.target.value)}
+          onChange={(event) => {
+            setName(event.target.value);
+          }}
           placeholder="e.g., Mission Greenhouse"
         />
       </label>
@@ -576,7 +629,9 @@ function CreatePropertyPanel({
         <input
           type="text"
           value={location}
-          onChange={(event) => setLocation(event.target.value)}
+          onChange={(event) => {
+            setLocation(event.target.value);
+          }}
           placeholder="City, State"
         />
       </label>
@@ -585,7 +640,9 @@ function CreatePropertyPanel({
         <input
           type="text"
           value={timezone}
-          onChange={(event) => setTimezone(event.target.value)}
+          onChange={(event) => {
+            setTimezone(event.target.value);
+          }}
           placeholder="America/Los_Angeles"
         />
       </label>
@@ -618,8 +675,12 @@ function CreateUnitPanel({
   const [label, setLabel] = useState("");
 
   useEffect(() => {
-    if (!propertyId && properties.length > 0) {
-      setPropertyId(properties[0].id);
+    if (propertyId) {
+      return;
+    }
+    const firstProperty = properties.at(0);
+    if (firstProperty) {
+      setPropertyId(firstProperty.id);
     }
   }, [properties, propertyId]);
 
@@ -636,7 +697,9 @@ function CreateUnitPanel({
         <span>Property</span>
         <select
           value={propertyId}
-          onChange={(event) => setPropertyId(event.target.value)}
+          onChange={(event) => {
+            setPropertyId(event.target.value);
+          }}
           disabled={properties.length === 0}
         >
           {properties.map((property) => (
@@ -651,7 +714,9 @@ function CreateUnitPanel({
         <input
           type="text"
           value={label}
-          onChange={(event) => setLabel(event.target.value)}
+          onChange={(event) => {
+            setLabel(event.target.value);
+          }}
           placeholder="e.g., GH-NORTH-01"
         />
       </label>
@@ -767,7 +832,8 @@ function FloatingPanel({
   );
 }
 
-type PanelView = "properties" | "unitDetails" | "discover" | null;
+type PanelType = "properties" | "unitDetails" | "discover" | "createProperty" | "createUnit";
+type PanelView = { type: "none" } | { type: PanelType };
 
 function redirectToLogin() {
   window.location.href = "/auth/workos/login?returnTo=/fleet";

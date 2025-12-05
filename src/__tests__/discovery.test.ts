@@ -11,7 +11,12 @@ describe("hardware discovery helpers", () => {
   });
 
   it("resolves a serial number for known discoveries", () => {
-    const device = listDiscoveredHardware()[0];
+    const devices = listDiscoveredHardware();
+    const device = devices.at(0);
+    expect(device).toBeDefined();
+    if (!device) {
+      throw new Error("Expected at least one discovered device");
+    }
     expect(resolveSerialFromDiscovery(device.id)).toBe(device.serialNumber);
   });
 
@@ -20,4 +25,3 @@ describe("hardware discovery helpers", () => {
     expect(resolveSerialFromDiscovery()).toBeNull();
   });
 });
-

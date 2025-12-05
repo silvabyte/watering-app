@@ -77,12 +77,8 @@
           "name": "properties_tenant_id_tenants_id_fk",
           "tableFrom": "properties",
           "tableTo": "tenants",
-          "columnsFrom": [
-            "tenant_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["tenant_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -219,12 +215,8 @@
           "name": "telemetry_events_tenant_id_tenants_id_fk",
           "tableFrom": "telemetry_events",
           "tableTo": "tenants",
-          "columnsFrom": [
-            "tenant_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["tenant_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -232,12 +224,8 @@
           "name": "telemetry_events_unit_id_watering_units_id_fk",
           "tableFrom": "telemetry_events",
           "tableTo": "watering_units",
-          "columnsFrom": [
-            "unit_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["unit_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -245,12 +233,8 @@
           "name": "telemetry_events_zone_id_zones_id_fk",
           "tableFrom": "telemetry_events",
           "tableTo": "zones",
-          "columnsFrom": [
-            "zone_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["zone_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -476,12 +460,8 @@
           "name": "unit_commands_tenant_id_tenants_id_fk",
           "tableFrom": "unit_commands",
           "tableTo": "tenants",
-          "columnsFrom": [
-            "tenant_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["tenant_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -489,12 +469,8 @@
           "name": "unit_commands_unit_id_watering_units_id_fk",
           "tableFrom": "unit_commands",
           "tableTo": "watering_units",
-          "columnsFrom": [
-            "unit_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["unit_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -635,12 +611,8 @@
           "name": "watering_units_tenant_id_tenants_id_fk",
           "tableFrom": "watering_units",
           "tableTo": "tenants",
-          "columnsFrom": [
-            "tenant_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["tenant_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -648,12 +620,8 @@
           "name": "watering_units_property_id_properties_id_fk",
           "tableFrom": "watering_units",
           "tableTo": "properties",
-          "columnsFrom": [
-            "property_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["property_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -773,12 +741,8 @@
           "name": "zones_tenant_id_tenants_id_fk",
           "tableFrom": "zones",
           "tableTo": "tenants",
-          "columnsFrom": [
-            "tenant_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["tenant_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -786,12 +750,8 @@
           "name": "zones_unit_id_watering_units_id_fk",
           "tableFrom": "zones",
           "tableTo": "watering_units",
-          "columnsFrom": [
-            "unit_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["unit_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -807,40 +767,22 @@
     "public.command_status": {
       "name": "command_status",
       "schema": "public",
-      "values": [
-        "pending",
-        "sent",
-        "acknowledged",
-        "expired",
-        "cancelled"
-      ]
+      "values": ["pending", "sent", "acknowledged", "expired", "cancelled"]
     },
     "public.command_type": {
       "name": "command_type",
       "schema": "public",
-      "values": [
-        "START_WATERING",
-        "STOP_WATERING",
-        "SYNC_PROFILE"
-      ]
+      "values": ["START_WATERING", "STOP_WATERING", "SYNC_PROFILE"]
     },
     "public.unit_lifecycle": {
       "name": "unit_lifecycle",
       "schema": "public",
-      "values": [
-        "planned",
-        "live"
-      ]
+      "values": ["planned", "live"]
     },
     "public.unit_status": {
       "name": "unit_status",
       "schema": "public",
-      "values": [
-        "idle",
-        "watering",
-        "alert",
-        "unreachable"
-      ]
+      "values": ["idle", "watering", "alert", "unreachable"]
     }
   },
   "schemas": {},

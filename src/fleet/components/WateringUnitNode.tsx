@@ -72,13 +72,9 @@ export function WateringUnitNode({ data }: NodeProps<WateringUnitNodeData>) {
           </div>
         </div>
         <div className="unit-node__meta">
-          <p className="unit-node__meta-label">
-            {isPlanned ? "Activation" : "Last heartbeat"}
-          </p>
+          <p className="unit-node__meta-label">{isPlanned ? "Activation" : "Last heartbeat"}</p>
           {isPlanned ? (
-            <p className="unit-node__meta-value muted">
-              Connect a live unit to start telemetry.
-            </p>
+            <p className="unit-node__meta-value muted">Connect a live unit to start telemetry.</p>
           ) : (
             <p className="unit-node__meta-value">{formatRelative(unit.lastHeartbeatAt)}</p>
           )}

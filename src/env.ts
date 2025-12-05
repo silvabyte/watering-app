@@ -7,6 +7,7 @@ interface EnvShape {
   WORKOS_REDIRECT_URI: string;
   WORKOS_LOGOUT_REDIRECT: string;
   FLEET_APP_BASE_URL: string;
+  HARDWARE_API_TOKEN: string;
   PORT: number;
 }
 
@@ -19,16 +20,22 @@ const requiredStrings = [
   "WORKOS_REDIRECT_URI",
   "WORKOS_LOGOUT_REDIRECT",
   "FLEET_APP_BASE_URL",
+  "HARDWARE_API_TOKEN",
 ] as const;
 
 type RequiredStringKey = (typeof requiredStrings)[number];
 
 function mustGet(key: RequiredStringKey): string {
   const value = Bun.env[key];
-  if (!value) {
-    throw new Error(`Missing required environment variable: ${key}`);
+  if (value) {
+    return value;
   }
-  return value;
+
+  if (Bun.env.NODE_ENV === "test" && key === "HARDWARE_API_TOKEN") {
+    return "test-hardware-token";
+  }
+
+  throw new Error(`Missing required environment variable: ${key}`);
 }
 
 const resolvedStrings = Object.fromEntries(
@@ -50,5 +57,6 @@ export const env: EnvShape = {
   WORKOS_REDIRECT_URI: resolvedStrings.WORKOS_REDIRECT_URI,
   WORKOS_LOGOUT_REDIRECT: resolvedStrings.WORKOS_LOGOUT_REDIRECT,
   FLEET_APP_BASE_URL: resolvedStrings.FLEET_APP_BASE_URL,
+  HARDWARE_API_TOKEN: resolvedStrings.HARDWARE_API_TOKEN,
   PORT: port,
 } as const;

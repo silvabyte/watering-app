@@ -16,4 +16,3 @@
    - a. Backend planning APIs: add authenticated endpoints to create properties and planned watering units so first-time users can stage layouts without seeding.
    - b. Fleet UI planning tools: expose “Add property” / “Add planned unit” actions in the floating UI, wired to the new APIs with optimistic updates.
    - c. Activation polish: surface newly created units immediately in the canvas and keep the discovery flow available for linking hardware later.
-

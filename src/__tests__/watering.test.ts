@@ -1,17 +1,8 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createWateringPlan } from "../watering-engine/index";
 import type { PlantSchedule } from "../watering-engine/types";
 
 const fixedNow = new Date("2025-11-14T12:00:00.000Z");
-
-beforeAll(() => {
-  vi.useFakeTimers();
-  vi.setSystemTime(fixedNow);
-});
-
-afterAll(() => {
-  vi.useRealTimers();
-});
 
 describe("createWateringPlan", () => {
   it("calculates the next watering date in the future", () => {

@@ -51,17 +51,22 @@ export async function authenticateRequest(request: Request): Promise<AuthBinding
       return emptyAuth;
     }
 
+    const user: User | null = (result as { user?: User | null }).user ?? null;
+    if (!user) {
+      console.error("[auth] Authenticated WorkOS session did not return a user");
+      return emptyAuth;
+    }
+
     console.info("[auth] Cookie authentication succeeded", {
-      userId: result.user.id,
+      userId: user.id,
       organizationId: result.organizationId,
       sessionId: result.sessionId,
     });
 
-    const derivedOrganizationId =
-      result.organizationId ?? (result.user ? derivePersonalOrgId(result.user.id) : null);
+    const derivedOrganizationId = result.organizationId ?? derivePersonalOrgId(user.id);
 
     return {
-      user: result.user,
+      user,
       organizationId: derivedOrganizationId,
       sessionId: result.sessionId,
       accessToken: result.accessToken,

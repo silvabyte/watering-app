@@ -10,20 +10,19 @@ import {
   telemetryEvents,
   wateringUnits,
   properties,
-  zones,
   type WateringUnit,
   type Zone,
 } from "../db/schema";
 import { env } from "../env";
 import { workos } from "../workos";
-import { authenticateRequest, emptyAuth } from "./auth/request";
-import type { AuthBindings } from "./auth/request";
+import { authenticateRequest } from "./auth/request";
 import {
   readSessionCookie,
   serializeEmptySessionCookie,
   serializeSessionCookie,
 } from "./auth/session-cookie";
-import { ensureTenantForOrg, slugify } from "./tenant-scope";
+import { requireAuthContext, requireTenantContext } from "./context";
+import { slugify } from "./tenant-scope";
 import { listDiscoveredHardware, resolveSerialFromDiscovery } from "./hardware/discovery";
 
 const DEFAULT_RETURN_PATH = "/";
@@ -35,6 +34,12 @@ const cookieDomain = getCookieDomain(parsedFleetUrl);
 type AuthenticateWithCodeOptions = Parameters<
   (typeof workos.userManagement)["authenticateWithCode"]
 >[0];
+interface WorkOsAuthResponse {
+  sealedSession: string | null;
+  user?: { id: string } | null;
+  organizationId?: string | null;
+  session?: { id?: string | null } | null;
+}
 
 const app = new Elysia()
   .use(
@@ -107,14 +112,21 @@ const app = new Elysia()
           hasUserAgent: Boolean(userAgent),
         });
 
-        const authResponse = await workos.userManagement.authenticateWithCode(authenticateOptions);
+        const authResponse = (await workos.userManagement.authenticateWithCode(
+          authenticateOptions,
+        )) as WorkOsAuthResponse;
 
         if (!authResponse.sealedSession) {
           throw new Error("WorkOS did not return a sealed session");
         }
 
+        const user = authResponse.user ?? null;
+        if (!user) {
+          throw new Error("WorkOS did not return a user");
+        }
+
         console.info("[auth/callback] WorkOS authenticated session", {
-          userId: authResponse.user?.id,
+          userId: user.id,
           organizationId: authResponse.organizationId,
           sessionId: authResponse.session?.id ?? null,
         });
@@ -123,9 +135,11 @@ const app = new Elysia()
           redirectPath,
           serializeSessionCookie(authResponse.sealedSession, cookieDomain),
         );
-      } catch (error) {
+      } catch (unknownError) {
         const detail =
-          error instanceof Error ? { message: error.message, stack: error.stack } : { error };
+          unknownError instanceof Error
+            ? { message: unknownError.message, stack: unknownError.stack }
+            : { message: "Unknown error", raw: unknownError };
         console.error("[auth/callback] Failed to authenticate with WorkOS", {
           redirectPath,
           statePresent: Boolean(query.state),
@@ -200,25 +214,16 @@ const app = new Elysia()
         };
       })
       .get("/fleet", async (ctx) => {
-        const auth = await authenticateRequest(ctx.request);
-        const { set } = ctx;
-
-        const organizationId = auth.organizationId;
-        if (!organizationId) {
-          set.status = 401;
-          return { error: "Not authenticated" };
-        }
-
-        const tenant = await ensureTenantForOrg({
+        const tenantResult = await requireTenantContext({
+          request: ctx.request,
+          set: ctx.set,
           db,
-          organizationId,
-          personalUser: auth.user,
         });
-
-        if (!tenant) {
-          set.status = 404;
-          return { error: "Tenant not found" };
+        if ("error" in tenantResult) {
+          return tenantResult.error;
         }
+
+        const { tenant } = tenantResult;
 
         const fleetProperties = await db.query.properties.findMany({
           where: (propertyTable, { eq }) => eq(propertyTable.tenantId, tenant.id),
@@ -250,23 +255,17 @@ const app = new Elysia()
       .post(
         "/properties",
         async ({ body, set, request }) => {
-          const auth = await authenticateRequest(request);
-
-          if (!auth.organizationId || !auth.user) {
-            set.status = 401;
-            return { error: "Not authenticated" };
-          }
-
-          const tenant = await ensureTenantForOrg({
+          const tenantResult = await requireTenantContext({
+            request,
+            set,
             db,
-            organizationId: auth.organizationId,
-            personalUser: auth.user,
           });
 
-          if (!tenant) {
-            set.status = 404;
-            return { error: "Tenant not found" };
+          if ("error" in tenantResult) {
+            return tenantResult.error;
           }
+
+          const { tenant } = tenantResult;
 
           const trimmedName = body.name.trim();
           if (!trimmedName) {
@@ -274,13 +273,16 @@ const app = new Elysia()
             return { error: "Property name is required" };
           }
 
+          const location = normalizeOptionalText(body.location);
+          const timezone = normalizeOptionalText(body.timezone) ?? "UTC";
+
           const inserted = await db
             .insert(properties)
             .values({
               tenantId: tenant.id,
               name: trimmedName,
-              location: body.location?.trim() || null,
-              timezone: body.timezone?.trim() || "UTC",
+              location,
+              timezone,
             })
             .returning();
 
@@ -312,23 +314,16 @@ const app = new Elysia()
       .post(
         "/properties/:propertyId/units",
         async ({ params, body, set, request }) => {
-          const auth = await authenticateRequest(request);
-
-          if (!auth.organizationId || !auth.user) {
-            set.status = 401;
-            return { error: "Not authenticated" };
-          }
-
-          const tenant = await ensureTenantForOrg({
+          const tenantResult = await requireTenantContext({
+            request,
+            set,
             db,
-            organizationId: auth.organizationId,
-            personalUser: auth.user,
           });
-
-          if (!tenant) {
-            set.status = 404;
-            return { error: "Tenant not found" };
+          if ("error" in tenantResult) {
+            return tenantResult.error;
           }
+
+          const { tenant } = tenantResult;
 
           const property = await db.query.properties.findFirst({
             where: (fields, { and, eq }) =>
@@ -388,13 +383,10 @@ const app = new Elysia()
           }),
         },
       )
-      .get("/hardware/discover", async (ctx) => {
-        const auth = await authenticateRequest(ctx.request);
-        const { set } = ctx;
-
-        if (!auth.user) {
-          set.status = 401;
-          return { error: "Not authenticated" };
+      .get("/hardware/discover", async ({ request, set }) => {
+        const authResult = await requireAuthContext({ request, set });
+        if ("error" in authResult) {
+          return authResult.error;
         }
 
         return {
@@ -405,11 +397,30 @@ const app = new Elysia()
         unit
           .get(
             "/command",
-            async ({ params }) => {
+            async ({ params, request, set }) => {
+              const hardwareError = authorizeHardwareRequest(request, set);
+              if (hardwareError) {
+                return hardwareError;
+              }
+
+              const unitRecord = await db.query.wateringUnits.findFirst({
+                where: (fields, { eq }) => eq(fields.id, params.unitId),
+                columns: {
+                  id: true,
+                  tenantId: true,
+                },
+              });
+
+              if (!unitRecord) {
+                set.status = 404;
+                return { error: "Unit not found" };
+              }
+
               const command = await db.query.unitCommands.findFirst({
                 where: (fields, { and, eq, inArray }) =>
                   and(
-                    eq(fields.unitId, params.unitId),
+                    eq(fields.unitId, unitRecord.id),
+                    eq(fields.tenantId, unitRecord.tenantId),
                     inArray(fields.status, ["pending", "sent"]),
                   ),
                 orderBy: (fields, { desc }) => desc(fields.sequenceNumber),
@@ -438,43 +449,65 @@ const app = new Elysia()
           )
           .post(
             "/telemetry",
-            async ({ params, body, set }) => {
-              const { tenantId, zoneId, recordedAt, payload, ...metrics } = body;
+            async ({ params, body, set, request }) => {
+              const hardwareError = authorizeHardwareRequest(request, set);
+              if (hardwareError) {
+                return hardwareError;
+              }
 
-              const zoneExists = zoneId
+              const unitRecord = await db.query.wateringUnits.findFirst({
+                where: (fields, { eq }) => eq(fields.id, params.unitId),
+                columns: {
+                  id: true,
+                  tenantId: true,
+                },
+              });
+
+              if (!unitRecord) {
+                set.status = 404;
+                return { error: "Unit not found" };
+              }
+
+              const zoneId = body.zoneId;
+              const zoneRecord = zoneId
                 ? await db.query.zones.findFirst({
-                    where: (fields, { eq }) =>
-                      and(eq(fields.id, zoneId), eq(fields.tenantId, tenantId)),
+                    where: (fields, { and, eq }) =>
+                      and(eq(fields.id, zoneId), eq(fields.tenantId, unitRecord.tenantId)),
+                    columns: { id: true },
                   })
                 : null;
 
-              if (zoneId && !zoneExists) {
+              if (zoneId && !zoneRecord) {
                 set.status = 404;
                 return { error: "Zone not found for tenant" };
               }
 
+              const recordedAt = body.recordedAt ? new Date(body.recordedAt) : new Date();
+
               await db.insert(telemetryEvents).values({
-                tenantId,
-                unitId: params.unitId,
-                zoneId: zoneId ?? null,
-                recordedAt: recordedAt ? new Date(recordedAt) : new Date(),
-                payload: payload ?? {},
-                ...metrics,
+                tenantId: unitRecord.tenantId,
+                unitId: unitRecord.id,
+                zoneId: zoneRecord?.id ?? null,
+                recordedAt,
+                payload: body.payload ?? {},
+                moisturePct: body.moisturePct,
+                flowRateMlPerMin: body.flowRateMlPerMin,
+                voltageMv: body.voltageMv,
+                alertCode: body.alertCode,
               });
 
               await db
                 .update(wateringUnits)
                 .set({
                   lastHeartbeatAt: new Date(),
-                  status: metrics.alertCode ? "alert" : "watering",
+                  status: body.alertCode ? "alert" : "watering",
                 })
-                .where(eq(wateringUnits.id, params.unitId));
+                .where(eq(wateringUnits.id, unitRecord.id));
 
               return { ok: true };
             },
             {
               body: t.Object({
-                tenantId: t.String({ format: "uuid" }),
                 zoneId: t.Optional(t.String({ format: "uuid" })),
                 recordedAt: t.Optional(t.String()),
                 moisturePct: t.Optional(t.Number()),
@@ -491,23 +524,16 @@ const app = new Elysia()
           .post(
             "/activate",
             async ({ params, body, set, request }) => {
-              const auth = await authenticateRequest(request);
-
-              if (!auth.organizationId || !auth.user) {
-                set.status = 401;
-                return { error: "Not authenticated" };
-              }
-
-              const tenant = await ensureTenantForOrg({
+              const tenantResult = await requireTenantContext({
+                request,
+                set,
                 db,
-                organizationId: auth.organizationId,
-                personalUser: auth.user,
               });
-
-              if (!tenant) {
-                set.status = 404;
-                return { error: "Tenant not found" };
+              if ("error" in tenantResult) {
+                return tenantResult.error;
               }
+
+              const { tenant } = tenantResult;
 
               const unitRecord = await db.query.wateringUnits.findFirst({
                 where: (fields, { and, eq }) =>
@@ -526,9 +552,7 @@ const app = new Elysia()
 
               const resolvedSerial =
                 body.serialNumber ??
-                (body.discoveredUnitId
-                  ? resolveSerialFromDiscovery(body.discoveredUnitId)
-                  : null);
+                (body.discoveredUnitId ? resolveSerialFromDiscovery(body.discoveredUnitId) : null);
 
               if (!resolvedSerial) {
                 set.status = 400;
@@ -592,7 +616,7 @@ const app = new Elysia()
           }
 
           return { received: true };
-        } catch (unknownError) {
+        } catch (unknownError: unknown) {
           set.status = 400;
           const detail =
             unknownError instanceof Error
@@ -627,6 +651,17 @@ async function upsertTenantFromOrganization(org: OrganizationPayload) {
         updatedAt: new Date(),
       },
     });
+}
+
+function authorizeHardwareRequest(request: Request, set: { status?: number | string }) {
+  const header = request.headers.get("authorization") ?? "";
+  const [scheme, token] = header.split(" ");
+  if (scheme !== "Bearer" || token !== env.HARDWARE_API_TOKEN) {
+    set.status = 401;
+    return { error: "Unauthorized hardware request" };
+  }
+
+  return null;
 }
 
 function toFleetUnit(unit: WateringUnit & { zones: Zone[] }) {
@@ -705,6 +740,15 @@ function resolveRedirectLocation(destination: string) {
     return `${base}${destination}`;
   }
   return destination;
+}
+
+function normalizeOptionalText(value?: string | null) {
+  if (typeof value !== "string") {
+    return null;
+  }
+
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
 }
 
 function getCookieDomain(parsedUrl: URL) {

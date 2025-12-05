@@ -1,6 +1,3 @@
-import { edenTreaty } from "@elysiajs/eden";
-
-import type { App } from "../http/app";
 import type {
   ApiError,
   DiscoveredHardware,
@@ -23,36 +20,45 @@ const apiBase =
     ? import.meta.env.VITE_API_BASE_URL
     : inferredLocalApiBase;
 
-const treaty = edenTreaty<App>(apiBase, {
-  $fetch: {
+async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(`${apiBase}${path}`, {
     credentials: "include",
-    headers: {
-      "Content-Type": "application/json",
-    },
-  },
-});
+    ...init,
+    headers: buildHeaders(init?.headers),
+  });
 
-type EnsureableResult<TData> =
-  | { data: TData; error: null }
-  | { data: null; error: { status: number | string; value?: unknown } };
+  return handleResponse<T>(response);
+}
 
-function ensureData<TData>(result: EnsureableResult<TData>): TData {
-  if (result.error) {
-    const errorPayload = result.error.value as { error?: string; detail?: string } | string | null;
+function buildHeaders(overrides?: HeadersInit): Headers {
+  const headers = new Headers(overrides);
+  if (!headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
+  return headers;
+}
+
+async function handleResponse<T>(response: Response): Promise<T> {
+  const contentType = response.headers.get("content-type") ?? "";
+  const isJson = contentType.includes("application/json");
+  const rawData: unknown = isJson ? await response.json() : await response.text();
+
+  if (!response.ok) {
     const message =
-      typeof errorPayload === "string"
-        ? errorPayload
-        : (errorPayload?.error ?? errorPayload?.detail ?? "Request failed");
+      typeof rawData === "string"
+        ? rawData || "Request failed"
+        : typeof rawData === "object" && rawData !== null
+          ? ((rawData as { error?: string; detail?: string }).error ??
+            (rawData as { error?: string; detail?: string }).detail ??
+            "Request failed")
+          : "Request failed";
 
     const err = new Error(message) as ApiError;
-    err.status =
-      typeof result.error.status === "number"
-        ? result.error.status
-        : Number.parseInt(String(result.error.status), 10);
+    err.status = response.status;
     throw err;
   }
 
-  return result.data;
+  return rawData as T;
 }
 
 function normalizeSessionResponse(
@@ -63,10 +69,6 @@ function normalizeSessionResponse(
         organizationId?: string | null;
       },
 ): SessionResponse {
-  if (!payload || typeof payload !== "object") {
-    throw new Error("Invalid session payload from API");
-  }
-
   if (payload.user === null) {
     return {
       user: null,
@@ -86,12 +88,14 @@ function isFleetResponse(payload: unknown): payload is FleetResponse {
   }
 
   const candidate = payload as Partial<FleetResponse>;
-  return (
-    typeof candidate.tenant === "object" &&
-    candidate.tenant !== null &&
-    typeof candidate.tenant.id === "string" &&
-    Array.isArray(candidate.properties)
-  );
+  const tenantCandidate = (candidate as { tenant?: unknown }).tenant;
+  if (typeof tenantCandidate !== "object" || tenantCandidate === null) {
+    return false;
+  }
+
+  const tenantId = (tenantCandidate as { id?: unknown }).id;
+
+  return typeof tenantId === "string" && Array.isArray(candidate.properties);
 }
 
 function isFleetError(payload: unknown): payload is { error: string } {
@@ -104,14 +108,14 @@ function isFleetError(payload: unknown): payload is { error: string } {
 }
 
 export async function fetchSession(): Promise<SessionResponse> {
-  const result = await treaty.api.session.get({});
-  const payload = ensureData(result);
+  const payload = await apiRequest<
+    SessionResponse | { user: null; organizationId?: string | null }
+  >("/api/session");
   return normalizeSessionResponse(payload);
 }
 
 export async function fetchFleet(): Promise<FleetResponse> {
-  const result = await treaty.api.fleet.get({});
-  const payload = ensureData(result);
+  const payload = await apiRequest<FleetResponse | { error?: string }>("/api/fleet");
 
   if (isFleetResponse(payload)) {
     return payload;
@@ -120,7 +124,7 @@ export async function fetchFleet(): Promise<FleetResponse> {
   const err = new Error(
     isFleetError(payload) ? payload.error : "Fleet API returned an invalid payload",
   ) as ApiError;
-  err.status = result.status;
+  err.status = 500;
   throw err;
 }
 
@@ -133,8 +137,7 @@ interface ActivateUnitResponse {
 }
 
 export async function discoverHardware(): Promise<DiscoveryResponse> {
-  const result = await treaty.api.hardware.discover.get({});
-  return ensureData(result);
+  return apiRequest<DiscoveryResponse>("/api/hardware/discover");
 }
 
 interface CreatePropertyPayload {
@@ -148,10 +151,10 @@ interface CreatePropertyResponse {
 }
 
 export async function createProperty(payload: CreatePropertyPayload): Promise<FleetProperty> {
-  const result = await treaty.api.properties.post({
-    body: payload,
+  const response = await apiRequest<CreatePropertyResponse>("/api/properties", {
+    method: "POST",
+    body: JSON.stringify(payload),
   });
-  const response = ensureData(result) as CreatePropertyResponse;
   return response.property;
 }
 
@@ -164,19 +167,19 @@ export async function createPlannedUnit(
   propertyId: string,
   payload: { label: string },
 ): Promise<CreatePlannedUnitResponse> {
-  const result = await treaty.api.properties[propertyId].units.post({
-    body: payload,
+  return apiRequest<CreatePlannedUnitResponse>(`/api/properties/${propertyId}/units`, {
+    method: "POST",
+    body: JSON.stringify(payload),
   });
-  return ensureData(result) as CreatePlannedUnitResponse;
 }
 
 export async function activateUnit(
   unitId: string,
   payload: { serialNumber?: string; discoveredUnitId?: string },
 ): Promise<FleetWateringUnit> {
-  const result = await treaty.api.units[unitId].activate.post({
-    body: payload,
+  const response = await apiRequest<ActivateUnitResponse>(`/api/units/${unitId}/activate`, {
+    method: "POST",
+    body: JSON.stringify(payload),
   });
-  const response = ensureData(result) as ActivateUnitResponse;
   return response.unit;
 }

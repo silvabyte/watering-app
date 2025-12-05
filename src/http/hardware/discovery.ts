@@ -38,4 +38,3 @@ export function resolveSerialFromDiscovery(discoveredUnitId?: string | null) {
   const device = STUB_DISCOVERED_DEVICES.find((candidate) => candidate.id === discoveredUnitId);
   return device?.serialNumber ?? null;
 }
-
