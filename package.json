@@ -1,8 +1,23 @@
 {
   "name": "watering-app",
-  "module": "index.ts",
-  "type": "module",
   "private": true,
+  "type": "module",
+  "workspaces": ["apps/*"],
+  "scripts": {
+    "dev": "bun run --parallel dev:ui dev:api",
+    "dev:ui": "bun run --cwd apps/ui dev",
+    "dev:api": "cargo watch -w apps/api -x 'run -p api'",
+    "build": "bun run build:ui && bun run build:api",
+    "build:ui": "bun run --cwd apps/ui build",
+    "build:api": "cargo build -p api --release",
+    "start:ui": "bun run --cwd apps/ui start",
+    "start:api": "cargo run -p api --release",
+    "check": "cargo check --workspace",
+    "test": "cargo test --workspace",
+    "lint": "cargo clippy --workspace",
+    "format": "cargo fmt --all && bun run --cwd apps/ui format",
+    "clean": "cargo clean && rm -rf apps/ui/dist"
+  },
   "devDependencies": {
     "@types/bun": "latest"
   },
