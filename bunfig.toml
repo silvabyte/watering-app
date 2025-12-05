@@ -1,9 +1,0 @@
-[install]
-frozenLockfile = false
-
-[run]
-autoInstall = true
-
-[test]
-root = "src"
-preload = ["./tsconfig.test.json"]
