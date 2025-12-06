@@ -1,0 +1,270 @@
+import { useState } from 'react';
+import { observer } from 'mobx-react-lite';
+import { Plus, Home, MoreHorizontal, Pencil, Trash2, Check, X } from 'lucide-react';
+import { toast } from 'sonner';
+import {
+  usePropertyStore,
+  useUIStore,
+} from '@/stores/StoreProvider';
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from '@/components/ui/sheet';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { ScrollArea } from '@/components/ui/scroll-area';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import type { Property } from '@/types';
+
+export const PropertySwitcher = observer(function PropertySwitcher() {
+  const propertyStore = usePropertyStore();
+  const uiStore = useUIStore();
+
+  const isOpen = uiStore.isPanelOpen('property-switcher');
+  const properties = propertyStore.propertiesForCurrentOrg;
+  const currentProperty = propertyStore.currentProperty;
+
+  const [isCreating, setIsCreating] = useState(false);
+  const [newPropertyName, setNewPropertyName] = useState('');
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingName, setEditingName] = useState('');
+
+  const handleClose = () => {
+    uiStore.closePanel('property-switcher');
+    setIsCreating(false);
+    setEditingId(null);
+  };
+
+  const handleSelectProperty = (id: string) => {
+    propertyStore.setCurrentProperty(id);
+    handleClose();
+  };
+
+  const handleCreateProperty = () => {
+    if (!newPropertyName.trim()) return;
+    
+    propertyStore.createProperty(newPropertyName.trim());
+    setNewPropertyName('');
+    setIsCreating(false);
+    toast.success('Property created');
+  };
+
+  const handleStartEdit = (property: Property) => {
+    setEditingId(property.id);
+    setEditingName(property.name);
+  };
+
+  const handleSaveEdit = () => {
+    if (!editingId || !editingName.trim()) return;
+    
+    propertyStore.updateProperty(editingId, { name: editingName.trim() });
+    setEditingId(null);
+    setEditingName('');
+    toast.success('Property renamed');
+  };
+
+  const handleCancelEdit = () => {
+    setEditingId(null);
+    setEditingName('');
+  };
+
+  const handleDeleteProperty = (property: Property) => {
+    uiStore.showConfirmDialog(
+      'Delete Property',
+      `Are you sure you want to delete "${property.name}"? This will also delete all units in this property. This action cannot be undone.`,
+      () => {
+        propertyStore.deleteProperty(property.id);
+        toast.success('Property deleted');
+      }
+    );
+  };
+
+  return (
+    <Sheet open={isOpen} onOpenChange={(open) => !open && handleClose()}>
+      <SheetContent side="left" className="w-80 sm:w-96 p-0 flex flex-col">
+        <SheetHeader className="p-4 pb-2">
+          <SheetTitle className="text-lg">Properties</SheetTitle>
+          <SheetDescription>
+            Switch between properties or create a new one.
+          </SheetDescription>
+        </SheetHeader>
+
+        <ScrollArea className="flex-1">
+          <div className="p-4 space-y-2">
+            {properties.map((property) => (
+              <PropertyItem
+                key={property.id}
+                property={property}
+                isSelected={property.id === currentProperty?.id}
+                isEditing={property.id === editingId}
+                editingName={editingName}
+                onSelect={() => handleSelectProperty(property.id)}
+                onStartEdit={() => handleStartEdit(property)}
+                onSaveEdit={handleSaveEdit}
+                onCancelEdit={handleCancelEdit}
+                onEditingNameChange={setEditingName}
+                onDelete={() => handleDeleteProperty(property)}
+              />
+            ))}
+
+            {properties.length === 0 && !isCreating && (
+              <div className="text-sm text-muted-foreground py-8 text-center">
+                No properties yet. Create your first one!
+              </div>
+            )}
+
+            {/* Create new property form */}
+            {isCreating ? (
+              <div className="flex items-center gap-2 p-2 border rounded-lg">
+                <Input
+                  value={newPropertyName}
+                  onChange={(e) => setNewPropertyName(e.target.value)}
+                  placeholder="Property name"
+                  className="h-8"
+                  autoFocus
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') handleCreateProperty();
+                    if (e.key === 'Escape') setIsCreating(false);
+                  }}
+                />
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-8 w-8 shrink-0"
+                  onClick={handleCreateProperty}
+                  disabled={!newPropertyName.trim()}
+                >
+                  <Check className="h-4 w-4" />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-8 w-8 shrink-0"
+                  onClick={() => {
+                    setIsCreating(false);
+                    setNewPropertyName('');
+                  }}
+                >
+                  <X className="h-4 w-4" />
+                </Button>
+              </div>
+            ) : (
+              <Button
+                variant="outline"
+                className="w-full justify-start"
+                onClick={() => setIsCreating(true)}
+              >
+                <Plus className="mr-2 h-4 w-4" />
+                New Property
+              </Button>
+            )}
+          </div>
+        </ScrollArea>
+      </SheetContent>
+    </Sheet>
+  );
+});
+
+interface PropertyItemProps {
+  property: Property;
+  isSelected: boolean;
+  isEditing: boolean;
+  editingName: string;
+  onSelect: () => void;
+  onStartEdit: () => void;
+  onSaveEdit: () => void;
+  onCancelEdit: () => void;
+  onEditingNameChange: (name: string) => void;
+  onDelete: () => void;
+}
+
+function PropertyItem({
+  property,
+  isSelected,
+  isEditing,
+  editingName,
+  onSelect,
+  onStartEdit,
+  onSaveEdit,
+  onCancelEdit,
+  onEditingNameChange,
+  onDelete,
+}: PropertyItemProps) {
+  if (isEditing) {
+    return (
+      <div className="flex items-center gap-2 p-2 border rounded-lg">
+        <Home className="h-4 w-4 text-muted-foreground shrink-0" />
+        <Input
+          value={editingName}
+          onChange={(e) => onEditingNameChange(e.target.value)}
+          className="h-8"
+          autoFocus
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') onSaveEdit();
+            if (e.key === 'Escape') onCancelEdit();
+          }}
+        />
+        <Button
+          variant="ghost"
+          size="icon"
+          className="h-8 w-8 shrink-0"
+          onClick={onSaveEdit}
+          disabled={!editingName.trim()}
+        >
+          <Check className="h-4 w-4" />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="h-8 w-8 shrink-0"
+          onClick={onCancelEdit}
+        >
+          <X className="h-4 w-4" />
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className={`
+        flex items-center gap-2 p-2 rounded-lg cursor-pointer transition-colors
+        ${isSelected ? 'bg-primary/10 border border-primary/20' : 'hover:bg-muted border border-transparent'}
+      `}
+      onClick={onSelect}
+    >
+      <Home className={`h-4 w-4 shrink-0 ${isSelected ? 'text-primary' : 'text-muted-foreground'}`} />
+      <span className={`flex-1 text-sm truncate ${isSelected ? 'font-medium' : ''}`}>
+        {property.name}
+      </span>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild onClick={(e) => e.stopPropagation()}>
+          <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0">
+            <MoreHorizontal className="h-4 w-4" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onStartEdit(); }}>
+            <Pencil className="mr-2 h-4 w-4" />
+            Rename
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            className="text-destructive focus:text-destructive"
+            onClick={(e) => { e.stopPropagation(); onDelete(); }}
+          >
+            <Trash2 className="mr-2 h-4 w-4" />
+            Delete
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
+  );
+}

@@ -6,6 +6,7 @@ import { Header } from './Header';
 import { OnboardingDialog } from '@/components/onboarding/OnboardingDialog';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { UnitPanel } from '@/components/canvas/panels/UnitPanel';
+import { PropertySwitcher } from '@/components/property/PropertySwitcher';
 
 export const AppShell = observer(function AppShell() {
   const propertyStore = usePropertyStore();
@@ -32,6 +33,7 @@ export const AppShell = observer(function AppShell() {
 
       {/* Panels */}
       <UnitPanel />
+      <PropertySwitcher />
 
       {/* Modals */}
       {showOnboarding && <OnboardingDialog />}
