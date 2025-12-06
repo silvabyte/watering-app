@@ -20,6 +20,7 @@ import { usePropertyStore, useUnitStore, useCanvasStore, useHistoryStore, useUIS
 import { UnitNode } from './nodes/UnitNode';
 import { ToolPalette } from './tools/ToolPalette';
 import { DrawingLayer } from './tools/DrawingLayer';
+import { MeasureLayer } from './tools/MeasureLayer';
 import { CanvasContextMenu } from './CanvasContextMenu';
 import type { Unit } from '@/types';
 
@@ -198,6 +199,9 @@ const PropertyCanvasInner = observer(function PropertyCanvasInner() {
 
         {/* Drawing layer for pattern creation */}
         <DrawingLayer />
+
+        {/* Measure tool layer */}
+        <MeasureLayer />
       </div>
     </CanvasContextMenu>
   );

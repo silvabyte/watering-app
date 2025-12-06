@@ -80,6 +80,13 @@ export function useKeyboardShortcuts() {
           return;
         }
 
+        // Help: ? (Shift + /)
+        if (event.key === '?' || (isShift && event.key === '/')) {
+          event.preventDefault();
+          uiStore.togglePanel('keyboard-shortcuts');
+          return;
+        }
+
         // Delete/Backspace: Delete selected unit
         if (event.key === 'Delete' || event.key === 'Backspace') {
           const selectedUnitId = canvasStore.selectedUnitId;

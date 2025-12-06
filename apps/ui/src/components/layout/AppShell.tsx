@@ -5,6 +5,7 @@ import { PropertyCanvas } from '@/components/canvas/PropertyCanvas';
 import { Header } from './Header';
 import { OnboardingDialog } from '@/components/onboarding/OnboardingDialog';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
+import { KeyboardShortcutsDialog } from '@/components/shared/KeyboardShortcutsDialog';
 import { UnitPanel } from '@/components/canvas/panels/UnitPanel';
 import { PropertySwitcher } from '@/components/property/PropertySwitcher';
 
@@ -38,6 +39,7 @@ export const AppShell = observer(function AppShell() {
       {/* Modals */}
       {showOnboarding && <OnboardingDialog />}
       <ConfirmDialog />
+      <KeyboardShortcutsDialog />
     </div>
   );
 });

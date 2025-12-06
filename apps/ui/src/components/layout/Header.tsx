@@ -1,5 +1,5 @@
 import { observer } from 'mobx-react-lite';
-import { Droplets, Undo2, Redo2, Settings, ChevronDown, Home, Plus } from 'lucide-react';
+import { Droplets, Undo2, Redo2, Settings, ChevronDown, Home, Plus, HelpCircle } from 'lucide-react';
 import { usePropertyStore, useHistoryStore, useUIStore } from '@/stores/StoreProvider';
 import { Button } from '@/components/ui/button';
 import {
@@ -118,6 +118,24 @@ export const Header = observer(function Header() {
           <TooltipContent>
             <div className="flex items-center gap-2">
               Redo <Kbd>⌘⇧Z</Kbd>
+            </div>
+          </TooltipContent>
+        </Tooltip>
+
+        {/* Help / Keyboard Shortcuts */}
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => uiStore.openPanel('keyboard-shortcuts')}
+            >
+              <HelpCircle className="h-4 w-4" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>
+            <div className="flex items-center gap-2">
+              Keyboard Shortcuts <Kbd>?</Kbd>
             </div>
           </TooltipContent>
         </Tooltip>

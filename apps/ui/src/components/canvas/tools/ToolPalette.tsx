@@ -39,9 +39,15 @@ const tools: ToolConfig[] = [
 
 export const ToolPalette = observer(function ToolPalette() {
   const canvasStore = useCanvasStore();
+  const currentTool = tools.find(t => t.id === canvasStore.selectedTool);
 
   return (
     <div className="absolute left-4 top-1/2 -translate-y-1/2 z-10 flex flex-col gap-2 p-2 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 border rounded-lg shadow-lg">
+      {/* Current tool indicator */}
+      <div className="text-xs font-medium text-center text-muted-foreground px-1 pb-1 border-b">
+        {currentTool?.label ?? 'Select'}
+      </div>
+
       {/* Tool selection */}
       <ToggleGroup
         type="single"
@@ -57,7 +63,11 @@ export const ToolPalette = observer(function ToolPalette() {
               <ToggleGroupItem
                 value={tool.id}
                 aria-label={tool.label}
-                className="w-9 h-9 p-0"
+                className={`w-9 h-9 p-0 ${
+                  canvasStore.selectedTool === tool.id
+                    ? 'bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground'
+                    : ''
+                }`}
               >
                 {tool.icon}
               </ToggleGroupItem>

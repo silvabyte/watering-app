@@ -1,7 +1,7 @@
 import { makeAutoObservable } from 'mobx';
 import type { RootStore } from './RootStore';
 
-export type PanelType = 'property-switcher' | 'unit-config' | 'pattern-config' | 'onboarding';
+export type PanelType = 'property-switcher' | 'unit-config' | 'pattern-config' | 'onboarding' | 'keyboard-shortcuts';
 
 export class UIStore {
   rootStore: RootStore;
