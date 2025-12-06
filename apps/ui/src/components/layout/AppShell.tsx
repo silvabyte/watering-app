@@ -1,14 +1,19 @@
 import { observer } from 'mobx-react-lite';
 import { usePropertyStore, useUIStore, useUserStore } from '@/stores/StoreProvider';
+import { useKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts';
 import { PropertyCanvas } from '@/components/canvas/PropertyCanvas';
 import { Header } from './Header';
 import { OnboardingDialog } from '@/components/onboarding/OnboardingDialog';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
+import { UnitPanel } from '@/components/canvas/panels/UnitPanel';
 
 export const AppShell = observer(function AppShell() {
   const propertyStore = usePropertyStore();
   const uiStore = useUIStore();
   const userStore = useUserStore();
+
+  // Register keyboard shortcuts
+  useKeyboardShortcuts();
 
   const hasProperty = propertyStore.currentProperty !== null;
   const showOnboarding = !userStore.isOnboarded || uiStore.isPanelOpen('onboarding');
@@ -24,6 +29,9 @@ export const AppShell = observer(function AppShell() {
           <EmptyState />
         )}
       </main>
+
+      {/* Panels */}
+      <UnitPanel />
 
       {/* Modals */}
       {showOnboarding && <OnboardingDialog />}

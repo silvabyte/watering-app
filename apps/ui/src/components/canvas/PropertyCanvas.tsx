@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { observer } from 'mobx-react-lite';
 import {
   ReactFlow,
@@ -7,6 +7,8 @@ import {
   MiniMap,
   useNodesState,
   useEdgesState,
+  useReactFlow,
+  ReactFlowProvider,
   BackgroundVariant,
   type Node,
   type NodeChange,
@@ -14,8 +16,10 @@ import {
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 
-import { usePropertyStore, useUnitStore, useCanvasStore, useHistoryStore } from '@/stores/StoreProvider';
+import { usePropertyStore, useUnitStore, useCanvasStore, useHistoryStore, useUIStore } from '@/stores/StoreProvider';
 import { UnitNode } from './nodes/UnitNode';
+import { ToolPalette } from './tools/ToolPalette';
+import { CanvasContextMenu } from './CanvasContextMenu';
 import type { Unit } from '@/types';
 
 // Custom node types
@@ -35,11 +39,14 @@ function unitToNode(unit: Unit): Node {
   };
 }
 
-export const PropertyCanvas = observer(function PropertyCanvas() {
+const PropertyCanvasInner = observer(function PropertyCanvasInner() {
   const propertyStore = usePropertyStore();
   const unitStore = useUnitStore();
   const canvasStore = useCanvasStore();
   const historyStore = useHistoryStore();
+  const uiStore = useUIStore();
+  const reactFlowInstance = useReactFlow();
+  const containerRef = useRef<HTMLDivElement>(null);
 
   const property = propertyStore.currentProperty;
   const units = unitStore.unitsForCurrentProperty;
@@ -67,13 +74,14 @@ export const PropertyCanvas = observer(function PropertyCanvas() {
         if (change.type === 'select') {
           if (change.selected) {
             canvasStore.selectUnit(change.id);
+            uiStore.openPanel('unit-config');
           } else if (canvasStore.selectedUnitId === change.id) {
             canvasStore.selectUnit(null);
           }
         }
       }
     },
-    [setNodes, unitStore, canvasStore]
+    [setNodes, unitStore, canvasStore, uiStore]
   );
 
   // Handle node drag end - snapshot for undo
@@ -85,29 +93,32 @@ export const PropertyCanvas = observer(function PropertyCanvas() {
   const onPaneClick = useCallback(
     (event: React.MouseEvent) => {
       if (canvasStore.selectedTool === 'add-unit') {
-        // Get the canvas position from the click
-        const target = event.target as HTMLElement;
-        const rect = target.getBoundingClientRect();
-        const position = {
-          x: event.clientX - rect.left,
-          y: event.clientY - rect.top,
-        };
+        // Convert screen coordinates to flow coordinates
+        const flowPosition = reactFlowInstance.screenToFlowPosition({
+          x: event.clientX,
+          y: event.clientY,
+        });
 
         // Snap to grid if enabled
         const snappedPosition = canvasStore.snapToGrid
-          ? canvasStore.snapPoint(position)
-          : position;
+          ? canvasStore.snapPoint(flowPosition)
+          : flowPosition;
 
-        unitStore.createUnit(snappedPosition);
+        const unit = unitStore.createUnit(snappedPosition);
+        
+        // Select the new unit and open config panel
+        canvasStore.selectUnit(unit.id);
+        uiStore.openPanel('unit-config');
         
         // Switch back to select tool
         canvasStore.setTool('select');
       } else {
         // Deselect when clicking empty canvas
         canvasStore.selectUnit(null);
+        uiStore.closePanel('unit-config');
       }
     },
-    [canvasStore, unitStore]
+    [canvasStore, unitStore, uiStore, reactFlowInstance]
   );
 
   // Handle viewport changes
@@ -126,39 +137,73 @@ export const PropertyCanvas = observer(function PropertyCanvas() {
 
   const { viewport, gridEnabled, snapToGrid: snap, gridSize } = property.canvasState;
 
+  // Cursor based on current tool
+  const getCursor = () => {
+    switch (canvasStore.selectedTool) {
+      case 'add-unit':
+        return 'crosshair';
+      case 'draw-area':
+      case 'draw-line':
+      case 'add-spots':
+        return 'crosshair';
+      case 'measure':
+        return 'crosshair';
+      default:
+        return 'grab';
+    }
+  };
+
   return (
-    <div className="w-full h-full">
-      <ReactFlow
-        nodes={nodes}
-        edges={edges}
-        onNodesChange={onNodesChange}
-        onEdgesChange={onEdgesChange}
-        onNodeDragStop={onNodeDragStop}
-        onPaneClick={onPaneClick}
-        onMoveEnd={onMoveEnd}
-        nodeTypes={nodeTypes}
-        defaultViewport={viewport}
-        snapToGrid={snap}
-        snapGrid={[gridSize, gridSize]}
-        fitView
-        fitViewOptions={{ padding: 0.2 }}
-        className="bg-background"
-      >
-        {gridEnabled && (
-          <Background
-            variant={BackgroundVariant.Dots}
-            gap={gridSize}
-            size={1}
-            color="hsl(var(--muted-foreground) / 0.3)"
+    <CanvasContextMenu>
+      <div ref={containerRef} className="w-full h-full relative">
+        <ReactFlow
+          nodes={nodes}
+          edges={edges}
+          onNodesChange={onNodesChange}
+          onEdgesChange={onEdgesChange}
+          onNodeDragStop={onNodeDragStop}
+          onPaneClick={onPaneClick}
+          onMoveEnd={onMoveEnd}
+          nodeTypes={nodeTypes}
+          defaultViewport={viewport}
+          snapToGrid={snap}
+          snapGrid={[gridSize, gridSize]}
+          fitView
+          fitViewOptions={{ padding: 0.2 }}
+          className="bg-background"
+          style={{ cursor: getCursor() }}
+          deleteKeyCode={['Backspace', 'Delete']}
+          selectionKeyCode={['Shift']}
+          multiSelectionKeyCode={['Meta', 'Control']}
+        >
+          {gridEnabled && (
+            <Background
+              variant={BackgroundVariant.Dots}
+              gap={gridSize}
+              size={1}
+              color="hsl(var(--muted-foreground) / 0.3)"
+            />
+          )}
+          <Controls className="!bg-background !border !shadow-sm" />
+          <MiniMap
+            nodeColor={() => 'hsl(var(--primary))'}
+            maskColor="hsl(var(--background) / 0.8)"
+            className="!bg-background !border !shadow-sm"
           />
-        )}
-        <Controls />
-        <MiniMap
-          nodeColor={() => 'hsl(var(--primary))'}
-          maskColor="hsl(var(--background) / 0.8)"
-          className="!bg-background border"
-        />
-      </ReactFlow>
-    </div>
+        </ReactFlow>
+
+        {/* Floating tool palette */}
+        <ToolPalette />
+      </div>
+    </CanvasContextMenu>
+  );
+});
+
+// Wrap with ReactFlowProvider to use hooks
+export const PropertyCanvas = observer(function PropertyCanvas() {
+  return (
+    <ReactFlowProvider>
+      <PropertyCanvasInner />
+    </ReactFlowProvider>
   );
 });
