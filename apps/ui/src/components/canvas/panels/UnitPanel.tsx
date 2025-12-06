@@ -1,6 +1,7 @@
 import { observer } from 'mobx-react-lite';
 import { Trash2, Link, Pentagon, CircleDot, Spline } from 'lucide-react';
 import { toast } from 'sonner';
+import type { CanvasTool } from '@/types';
 import {
   useCanvasStore,
   useUnitStore,
@@ -102,6 +103,12 @@ export const UnitPanel = observer(function UnitPanel() {
     }
   };
 
+  const handleStartDrawing = (tool: CanvasTool) => {
+    canvasStore.setTool(tool);
+    uiStore.closePanel('unit-config');
+    toast.info(`Click on the canvas to start drawing. Double-click to finish.`);
+  };
+
   if (!selectedUnit) {
     return null;
   }
@@ -169,9 +176,40 @@ export const UnitPanel = observer(function UnitPanel() {
                 </span>
               </div>
 
+              {/* Add Pattern Buttons */}
+              <div className="flex gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="flex-1"
+                  onClick={() => handleStartDrawing('draw-area')}
+                >
+                  <Pentagon className="mr-1 h-3 w-3" />
+                  Area
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="flex-1"
+                  onClick={() => handleStartDrawing('add-spots')}
+                >
+                  <CircleDot className="mr-1 h-3 w-3" />
+                  Spots
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="flex-1"
+                  onClick={() => handleStartDrawing('draw-line')}
+                >
+                  <Spline className="mr-1 h-3 w-3" />
+                  Line
+                </Button>
+              </div>
+
               {selectedUnit.patterns.length === 0 ? (
                 <div className="text-sm text-muted-foreground py-4 text-center border rounded-lg border-dashed">
-                  No patterns yet. Use the drawing tools to add patterns.
+                  No patterns yet. Click a button above to start drawing.
                 </div>
               ) : (
                 <div className="space-y-2">

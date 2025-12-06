@@ -19,6 +19,7 @@ import '@xyflow/react/dist/style.css';
 import { usePropertyStore, useUnitStore, useCanvasStore, useHistoryStore, useUIStore } from '@/stores/StoreProvider';
 import { UnitNode } from './nodes/UnitNode';
 import { ToolPalette } from './tools/ToolPalette';
+import { DrawingLayer } from './tools/DrawingLayer';
 import { CanvasContextMenu } from './CanvasContextMenu';
 import type { Unit } from '@/types';
 
@@ -194,6 +195,9 @@ const PropertyCanvasInner = observer(function PropertyCanvasInner() {
 
         {/* Floating tool palette */}
         <ToolPalette />
+
+        {/* Drawing layer for pattern creation */}
+        <DrawingLayer />
       </div>
     </CanvasContextMenu>
   );
