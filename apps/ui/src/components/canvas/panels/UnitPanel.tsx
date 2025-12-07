@@ -1,7 +1,8 @@
 import { observer } from 'mobx-react-lite';
-import { Trash2, Link, Pentagon, CircleDot, Spline } from 'lucide-react';
+import { Trash2, Link, Pentagon, CircleDot, Spline, ChevronRight, Clock } from 'lucide-react';
 import { toast } from 'sonner';
-import type { CanvasTool } from '@/types';
+import type { CanvasTool, Zone, ZoneType } from '@/types';
+import { getZoneColor } from '@/types';
 import {
   useCanvasStore,
   useUnitStore,
@@ -23,7 +24,7 @@ import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
 import { Switch } from '@/components/ui/switch';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { UNIT_STATUS_COLORS, PATTERN_COLORS, type UnitStatus, type WateringPattern } from '@/types';
+import { UNIT_STATUS_COLORS, type UnitStatus } from '@/types';
 
 const statusLabels: Record<UnitStatus, string> = {
   planned: 'Planned',
@@ -32,10 +33,16 @@ const statusLabels: Record<UnitStatus, string> = {
   error: 'Error',
 };
 
-const patternIcons: Record<WateringPattern['type'], React.ReactNode> = {
+const zoneTypeIcons: Record<ZoneType, React.ReactNode> = {
   area: <Pentagon className="h-4 w-4" />,
   spot: <CircleDot className="h-4 w-4" />,
   line: <Spline className="h-4 w-4" />,
+};
+
+const zoneTypeLabels: Record<ZoneType, string> = {
+  area: 'Area',
+  spot: 'Spot',
+  line: 'Line',
 };
 
 export const UnitPanel = observer(function UnitPanel() {
@@ -72,7 +79,7 @@ export const UnitPanel = observer(function UnitPanel() {
     if (selectedUnit) {
       uiStore.showConfirmDialog(
         'Delete Unit',
-        `Are you sure you want to delete "${selectedUnit.name}"? This action cannot be undone.`,
+        `Are you sure you want to delete "${selectedUnit.name}"? This will also delete all zones. This action cannot be undone.`,
         () => {
           unitStore.deleteUnit(selectedUnit.id);
           canvasStore.selectUnit(null);
@@ -83,24 +90,29 @@ export const UnitPanel = observer(function UnitPanel() {
     }
   };
 
-  const handleTogglePattern = (patternId: string) => {
+  const handleToggleZone = (zoneId: string) => {
     if (selectedUnit) {
-      unitStore.togglePatternEnabled(selectedUnit.id, patternId);
+      unitStore.toggleZoneEnabled(selectedUnit.id, zoneId);
     }
   };
 
-  const handleDeletePattern = (patternId: string) => {
+  const handleDeleteZone = (zoneId: string) => {
     if (selectedUnit) {
-      const pattern = selectedUnit.patterns.find(p => p.id === patternId);
+      const zone = (selectedUnit.zones ?? []).find((z: Zone) => z.id === zoneId);
       uiStore.showConfirmDialog(
-        'Delete Pattern',
-        `Are you sure you want to delete "${pattern?.name ?? 'this pattern'}"?`,
+        'Delete Zone',
+        `Are you sure you want to delete "${zone?.name ?? 'this zone'}"?`,
         () => {
-          unitStore.deletePattern(selectedUnit.id, patternId);
-          toast.success('Pattern deleted');
+          unitStore.deleteZone(selectedUnit.id, zoneId);
+          toast.success('Zone deleted');
         }
       );
     }
+  };
+
+  const handleOpenZone = (zoneId: string) => {
+    canvasStore.selectZone(zoneId);
+    uiStore.openPanel('zone-config');
   };
 
   const handleStartDrawing = (tool: CanvasTool) => {
@@ -129,7 +141,7 @@ export const UnitPanel = observer(function UnitPanel() {
             </Badge>
           </div>
           <SheetDescription>
-            Configure this watering unit's settings and patterns.
+            Configure this watering unit's settings and zones.
           </SheetDescription>
         </SheetHeader>
 
@@ -167,16 +179,16 @@ export const UnitPanel = observer(function UnitPanel() {
 
             <Separator />
 
-            {/* Patterns */}
+            {/* Zones */}
             <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <Label>Watering Patterns</Label>
+                <Label>Watering Zones</Label>
                 <span className="text-xs text-muted-foreground">
-                  {selectedUnit.patterns.length} pattern{selectedUnit.patterns.length !== 1 ? 's' : ''}
+                  {(selectedUnit.zones ?? []).length} zone{(selectedUnit.zones ?? []).length !== 1 ? 's' : ''}
                 </span>
               </div>
 
-              {/* Add Pattern Buttons */}
+              {/* Add Zone Buttons */}
               <div className="flex gap-2">
                 <Button
                   variant="outline"
@@ -207,18 +219,19 @@ export const UnitPanel = observer(function UnitPanel() {
                 </Button>
               </div>
 
-              {selectedUnit.patterns.length === 0 ? (
+              {(selectedUnit.zones ?? []).length === 0 ? (
                 <div className="text-sm text-muted-foreground py-4 text-center border rounded-lg border-dashed">
-                  No patterns yet. Click a button above to start drawing.
+                  No zones yet. Click a button above to start drawing.
                 </div>
               ) : (
                 <div className="space-y-2">
-                  {selectedUnit.patterns.map((pattern) => (
-                    <PatternItem
-                      key={pattern.id}
-                      pattern={pattern}
-                      onToggle={() => handleTogglePattern(pattern.id)}
-                      onDelete={() => handleDeletePattern(pattern.id)}
+                  {(selectedUnit.zones ?? []).map((zone: Zone) => (
+                    <ZoneItem
+                      key={zone.id}
+                      zone={zone}
+                      onToggle={() => handleToggleZone(zone.id)}
+                      onDelete={() => handleDeleteZone(zone.id)}
+                      onOpen={() => handleOpenZone(zone.id)}
                     />
                   ))}
                 </div>
@@ -268,40 +281,58 @@ export const UnitPanel = observer(function UnitPanel() {
   );
 });
 
-interface PatternItemProps {
-  pattern: WateringPattern;
+interface ZoneItemProps {
+  zone: Zone;
   onToggle: () => void;
   onDelete: () => void;
+  onOpen: () => void;
 }
 
-function PatternItem({ pattern, onToggle, onDelete }: PatternItemProps) {
-  const colors = PATTERN_COLORS[pattern.type];
+function ZoneItem({ zone, onToggle, onDelete, onOpen }: ZoneItemProps) {
+  const colors = getZoneColor(zone.colorIndex);
+  const hasSchedule = zone.schedule.enabled;
 
   return (
-    <div className="flex items-center justify-between p-2 border rounded-lg">
-      <div className="flex items-center gap-2">
+    <div className="flex items-center justify-between p-2 border rounded-lg hover:bg-muted/50 transition-colors">
+      <button
+        className="flex items-center gap-2 flex-1 text-left"
+        onClick={onOpen}
+      >
         <div
           className="w-6 h-6 rounded flex items-center justify-center"
           style={{ backgroundColor: colors.fill }}
         >
-          <span style={{ color: colors.stroke }}>{patternIcons[pattern.type]}</span>
+          <span style={{ color: colors.stroke }}>{zoneTypeIcons[zone.type]}</span>
         </div>
-        <div>
-          <p className="text-sm font-medium">{pattern.name}</p>
-          <p className="text-xs text-muted-foreground capitalize">{pattern.type}</p>
+        <div className="flex-1 min-w-0">
+          <p className="text-sm font-medium truncate">{zone.name}</p>
+          <div className="flex items-center gap-1 text-xs text-muted-foreground">
+            <span className="capitalize">{zoneTypeLabels[zone.type]}</span>
+            {hasSchedule && (
+              <>
+                <span>·</span>
+                <Clock className="h-3 w-3" />
+                <span>{zone.schedule.startTime}</span>
+              </>
+            )}
+          </div>
         </div>
-      </div>
-      <div className="flex items-center gap-2">
+        <ChevronRight className="h-4 w-4 text-muted-foreground" />
+      </button>
+      <div className="flex items-center gap-2 ml-2">
         <Switch
-          checked={pattern.enabled}
+          checked={zone.enabled}
           onCheckedChange={onToggle}
-          aria-label="Toggle pattern"
+          aria-label="Toggle zone"
         />
         <Button
           variant="ghost"
           size="icon"
           className="h-8 w-8 text-muted-foreground hover:text-destructive"
-          onClick={onDelete}
+          onClick={(e) => {
+            e.stopPropagation();
+            onDelete();
+          }}
         >
           <Trash2 className="h-4 w-4" />
         </Button>

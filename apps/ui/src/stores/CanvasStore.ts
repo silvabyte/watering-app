@@ -7,7 +7,7 @@ export class CanvasStore {
   
   selectedTool: CanvasTool = 'select';
   selectedUnitId: string | null = null;
-  selectedPatternId: string | null = null;
+  selectedZoneId: string | null = null;
   
   drawingState: DrawingState = {
     isDrawing: false,
@@ -40,11 +40,11 @@ export class CanvasStore {
 
   selectUnit(unitId: string | null): void {
     this.selectedUnitId = unitId;
-    this.selectedPatternId = null;
+    this.selectedZoneId = null;
   }
 
-  selectPattern(patternId: string | null): void {
-    this.selectedPatternId = patternId;
+  selectZone(zoneId: string | null): void {
+    this.selectedZoneId = zoneId;
   }
 
   toggleGrid(): void {

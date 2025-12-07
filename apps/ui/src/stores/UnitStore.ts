@@ -1,5 +1,5 @@
 import { makeAutoObservable } from 'mobx';
-import type { Unit, Point, WateringPattern } from '@/types';
+import type { Unit, Point, Zone } from '@/types';
 import { DEFAULT_COVERAGE_RADIUS } from '@/types';
 import type { RootStore } from './RootStore';
 
@@ -43,7 +43,7 @@ export class UnitStore {
       position,
       status: 'planned',
       coverageRadius: DEFAULT_COVERAGE_RADIUS,
-      patterns: [],
+      zones: [],
       createdAt: now,
       updatedAt: now,
     };
@@ -84,47 +84,67 @@ export class UnitStore {
     }
   }
 
-  // Pattern management
-  addPattern(unitId: string, pattern: WateringPattern): void {
+  // ============ Zone management ============
+
+  /** Get next available color index for a unit's zones */
+  getNextColorIndex(unitId: string): number {
+    const unit = this.units.get(unitId);
+    if (!unit) return 0;
+    
+    const usedColors = new Set(unit.zones.map(z => z.colorIndex));
+    // Find first unused color index (0-9)
+    for (let i = 0; i < 10; i++) {
+      if (!usedColors.has(i)) return i;
+    }
+    // If all colors used, cycle based on zone count
+    return unit.zones.length % 10;
+  }
+
+  addZone(unitId: string, zone: Zone): void {
     const unit = this.units.get(unitId);
     if (unit) {
-      unit.patterns.push(pattern);
+      unit.zones.push(zone);
       unit.updatedAt = new Date().toISOString();
       this.rootStore.historyStore.snapshot();
     }
   }
 
-  updatePattern(unitId: string, patternId: string, updates: Partial<WateringPattern>): void {
+  updateZone(unitId: string, zoneId: string, updates: Partial<Zone>): void {
     const unit = this.units.get(unitId);
     if (unit) {
-      const pattern = unit.patterns.find(p => p.id === patternId);
-      if (pattern) {
-        Object.assign(pattern, updates);
+      const zone = unit.zones.find(z => z.id === zoneId);
+      if (zone) {
+        Object.assign(zone, updates);
         unit.updatedAt = new Date().toISOString();
         this.rootStore.historyStore.snapshot();
       }
     }
   }
 
-  deletePattern(unitId: string, patternId: string): void {
+  deleteZone(unitId: string, zoneId: string): void {
     const unit = this.units.get(unitId);
     if (unit) {
-      unit.patterns = unit.patterns.filter(p => p.id !== patternId);
+      unit.zones = unit.zones.filter(z => z.id !== zoneId);
       unit.updatedAt = new Date().toISOString();
       this.rootStore.historyStore.snapshot();
     }
   }
 
-  togglePatternEnabled(unitId: string, patternId: string): void {
+  toggleZoneEnabled(unitId: string, zoneId: string): void {
     const unit = this.units.get(unitId);
     if (unit) {
-      const pattern = unit.patterns.find(p => p.id === patternId);
-      if (pattern) {
-        pattern.enabled = !pattern.enabled;
+      const zone = unit.zones.find(z => z.id === zoneId);
+      if (zone) {
+        zone.enabled = !zone.enabled;
         unit.updatedAt = new Date().toISOString();
         this.rootStore.historyStore.snapshot();
       }
     }
+  }
+
+  getZone(unitId: string, zoneId: string): Zone | undefined {
+    const unit = this.units.get(unitId);
+    return unit?.zones.find(z => z.id === zoneId);
   }
 
   // Serialization for persistence
@@ -136,7 +156,31 @@ export class UnitStore {
 
   fromJSON(data: { units?: [string, Unit][] }): void {
     if (data.units) {
-      this.units = new Map(data.units);
+      // Migrate old data: ensure zones array exists (previously was 'patterns')
+      const migratedUnits = data.units.map(([id, unit]) => {
+        const oldZones = unit.zones ?? (unit as unknown as { patterns?: Zone[] }).patterns ?? [];
+        
+        // Migrate each zone to ensure it has colorIndex and schedule
+        const migratedZones = oldZones.map((zone, index) => ({
+          ...zone,
+          colorIndex: zone.colorIndex ?? index,
+          schedule: zone.schedule ?? {
+            enabled: false,
+            startTime: '06:00',
+            duration: 10,
+            daysOfWeek: [0, 1, 2, 3, 4, 5, 6],
+          },
+        }));
+
+        const migratedUnit = {
+          ...unit,
+          zones: migratedZones,
+        };
+        // Remove old patterns field if it exists
+        delete (migratedUnit as unknown as { patterns?: Zone[] }).patterns;
+        return [id, migratedUnit] as [string, Unit];
+      });
+      this.units = new Map(migratedUnits);
     }
   }
 }

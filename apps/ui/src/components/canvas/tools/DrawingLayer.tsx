@@ -4,7 +4,14 @@ import { useReactFlow, Panel } from '@xyflow/react';
 import { toast } from 'sonner';
 import { useCanvasStore, useUnitStore, useUIStore } from '@/stores/StoreProvider';
 import { Button } from '@/components/ui/button';
-import { PATTERN_COLORS, type Point, type AreaPattern, type SpotPattern, type LinePattern } from '@/types';
+import {
+  type Point,
+  type AreaZone,
+  type SpotZone,
+  type LineZone,
+  DEFAULT_WATERING_SCHEDULE,
+  getZoneColor,
+} from '@/types';
 
 const DEFAULT_SPOT_RADIUS = 5;
 const DEFAULT_LINE_WIDTH = 3;
@@ -47,9 +54,9 @@ export const DrawingLayer = observer(function DrawingLayer() {
 
       const selectedUnitId = canvasStore.selectedUnitId;
 
-      // Must have a unit selected to draw patterns
+      // Must have a unit selected to draw zones
       if (!selectedUnitId) {
-        toast.error('Select a unit first to add patterns');
+        toast.error('Select a unit first to add zones');
         canvasStore.setTool('select');
         return;
       }
@@ -95,33 +102,39 @@ export const DrawingLayer = observer(function DrawingLayer() {
       return;
     }
 
-    const patternCount = unitStore.getUnit(targetUnitId)?.patterns.length ?? 0;
+    const unit = unitStore.getUnit(targetUnitId);
+    const zoneCount = unit?.zones.length ?? 0;
+    const colorIndex = unitStore.getNextColorIndex(targetUnitId);
 
     if (selectedTool === 'draw-area') {
       if (points.length < 3) {
         toast.error('Need at least 3 points for an area');
         return;
       }
-      const pattern: AreaPattern = {
+      const zone: AreaZone = {
         id: crypto.randomUUID(),
-        name: `Area ${patternCount + 1}`,
+        name: `Area ${zoneCount + 1}`,
         type: 'area',
         enabled: true,
+        colorIndex,
+        schedule: { ...DEFAULT_WATERING_SCHEDULE },
         points,
       };
-      unitStore.addPattern(targetUnitId, pattern);
-      toast.success('Area pattern created');
+      unitStore.addZone(targetUnitId, zone);
+      toast.success('Area zone created');
     } else if (selectedTool === 'draw-line') {
-      const pattern: LinePattern = {
+      const zone: LineZone = {
         id: crypto.randomUUID(),
-        name: `Line ${patternCount + 1}`,
+        name: `Line ${zoneCount + 1}`,
         type: 'line',
         enabled: true,
+        colorIndex,
+        schedule: { ...DEFAULT_WATERING_SCHEDULE },
         path: points,
         width: DEFAULT_LINE_WIDTH,
       };
-      unitStore.addPattern(targetUnitId, pattern);
-      toast.success('Line pattern created');
+      unitStore.addZone(targetUnitId, zone);
+      toast.success('Line zone created');
     }
 
     canvasStore.setTool('select');
@@ -158,32 +171,36 @@ export const DrawingLayer = observer(function DrawingLayer() {
         y: snappedPosition.y - unit.position.y,
       };
 
-      // Check if we already have a spot pattern we're adding to
-      let spotPattern = unit.patterns.find(
-        (p): p is SpotPattern => p.type === 'spot' && canvasStore.drawingState.isDrawing
+      // Check if we already have a spot zone we're adding to
+      const zones = unit.zones ?? [];
+      const existingSpotZone = zones.find(
+        (z): z is SpotZone => z.type === 'spot' && canvasStore.drawingState.isDrawing
       );
 
-      if (!spotPattern || !canvasStore.drawingState.isDrawing) {
-        // Create new spot pattern
-        const patternCount = unit.patterns.length;
-        spotPattern = {
+      if (!existingSpotZone || !canvasStore.drawingState.isDrawing) {
+        // Create new spot zone
+        const zoneCount = zones.length;
+        const colorIndex = unitStore.getNextColorIndex(selectedUnitId);
+        const spotZone: SpotZone = {
           id: crypto.randomUUID(),
-          name: `Spots ${patternCount + 1}`,
+          name: `Spots ${zoneCount + 1}`,
           type: 'spot',
           enabled: true,
+          colorIndex,
+          schedule: { ...DEFAULT_WATERING_SCHEDULE },
           targets: [{ ...relativePosition, radius: DEFAULT_SPOT_RADIUS }],
         };
-        unitStore.addPattern(selectedUnitId, spotPattern);
+        unitStore.addZone(selectedUnitId, spotZone);
         canvasStore.startDrawing(selectedUnitId);
         toast.success('Spot added. Click to add more, press Escape when done.');
       } else {
-        // Add to existing spot pattern
-        const existingPattern = unit.patterns.find(p => p.type === 'spot') as SpotPattern;
-        if (existingPattern) {
-          existingPattern.targets.push({ ...relativePosition, radius: DEFAULT_SPOT_RADIUS });
-          unitStore.updatePattern(selectedUnitId, existingPattern.id, {
-            targets: existingPattern.targets,
-          } as Partial<SpotPattern>);
+        // Add to the most recent spot zone
+        const recentSpotZone = [...zones].reverse().find((z): z is SpotZone => z.type === 'spot');
+        if (recentSpotZone) {
+          const updatedTargets = [...recentSpotZone.targets, { ...relativePosition, radius: DEFAULT_SPOT_RADIUS }];
+          unitStore.updateZone(selectedUnitId, recentSpotZone.id, {
+            targets: updatedTargets,
+          } as Partial<SpotZone>);
         }
       }
     },
@@ -208,6 +225,10 @@ export const DrawingLayer = observer(function DrawingLayer() {
   const unit = targetUnitId ? unitStore.getUnit(targetUnitId) : 
     canvasStore.selectedUnitId ? unitStore.getUnit(canvasStore.selectedUnitId) : null;
 
+  // Get preview color based on next available color index
+  const previewColorIndex = unit ? unitStore.getNextColorIndex(unit.id) : 0;
+  const previewColor = getZoneColor(previewColorIndex);
+
   return (
     <>
       {/* Click handler overlay */}
@@ -230,6 +251,7 @@ export const DrawingLayer = observer(function DrawingLayer() {
             unitPosition={unit.position}
             mousePosition={mousePosition}
             reactFlowInstance={reactFlowInstance}
+            colors={previewColor}
           />
         </svg>
       )}
@@ -268,6 +290,7 @@ interface DrawingPreviewProps {
   unitPosition: Point;
   mousePosition: Point | null;
   reactFlowInstance: ReturnType<typeof useReactFlow>;
+  colors: { fill: string; stroke: string };
 }
 
 function DrawingPreview({
@@ -276,6 +299,7 @@ function DrawingPreview({
   unitPosition,
   mousePosition,
   reactFlowInstance,
+  colors,
 }: DrawingPreviewProps) {
   // Convert flow coordinates to screen coordinates for SVG
   const toScreen = (point: Point) => {
@@ -290,12 +314,6 @@ function DrawingPreview({
   const screenMouse = mousePosition
     ? reactFlowInstance.flowToScreenPosition(mousePosition)
     : null;
-
-  const colors = tool === 'draw-area'
-    ? PATTERN_COLORS.area
-    : tool === 'draw-line'
-    ? PATTERN_COLORS.line
-    : PATTERN_COLORS.spot;
 
   if (tool === 'draw-area') {
     // Draw polygon with preview line to mouse
@@ -382,13 +400,13 @@ function DrawingPreview({
 function getInstructions(tool: string, isDrawing: boolean, pointCount: number): string {
   switch (tool) {
     case 'draw-area':
-      if (!isDrawing) return 'Click to start drawing an area polygon';
+      if (!isDrawing) return 'Click to start drawing an area zone';
       if (pointCount < 3) return `Click to add points (${pointCount}/3 minimum)`;
       return `${pointCount} points. Double-click to finish, or continue adding points`;
     case 'add-spots':
       return 'Click to add spot targets. Press Escape when done.';
     case 'draw-line':
-      if (!isDrawing) return 'Click to start drawing a line path';
+      if (!isDrawing) return 'Click to start drawing a line zone';
       if (pointCount < 2) return `Click to add points (${pointCount}/2 minimum)`;
       return `${pointCount} points. Double-click to finish`;
     default:

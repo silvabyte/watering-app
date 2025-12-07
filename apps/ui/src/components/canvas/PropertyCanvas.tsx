@@ -57,10 +57,21 @@ const PropertyCanvasInner = observer(function PropertyCanvasInner() {
   const [nodes, setNodes] = useNodesState(units.map(unitToNode));
   const [edges, , onEdgesChange] = useEdgesState([]);
 
-  // Sync nodes when units change
+  // Create a serialized version of units to detect deep changes
+  // This ensures re-render when unit properties (like name) change
+  const unitsSnapshot = JSON.stringify(units.map(u => ({ 
+    id: u.id, 
+    name: u.name, 
+    position: u.position, 
+    zones: u.zones?.length ?? 0,
+    status: u.status,
+    coverageRadius: u.coverageRadius,
+  })));
+
+  // Sync nodes when units change (including property changes)
   useEffect(() => {
     setNodes(units.map(unitToNode));
-  }, [units, setNodes]);
+  }, [unitsSnapshot, setNodes, units]);
 
   // Handle node changes (position, selection, etc.)
   const onNodesChange = useCallback(

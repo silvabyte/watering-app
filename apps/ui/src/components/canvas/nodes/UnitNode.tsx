@@ -10,8 +10,8 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip';
 import { useUnitStore, useCanvasStore, useUIStore } from '@/stores/StoreProvider';
-import type { Unit, UnitStatus, WateringPattern, AreaPattern, SpotPattern, LinePattern } from '@/types';
-import { UNIT_STATUS_COLORS, PATTERN_COLORS } from '@/types';
+import type { Unit, UnitStatus, Zone, AreaZone, SpotZone, LineZone } from '@/types';
+import { UNIT_STATUS_COLORS, getZoneColor } from '@/types';
 
 export interface UnitNodeData extends Record<string, unknown> {
   unit: Unit;
@@ -60,9 +60,6 @@ export const UnitNode = memo(function UnitNode({ data, selected }: NodeProps<Uni
       }
     );
   }, [unit, unitStore, canvasStore, uiStore]);
-
-  // Get enabled patterns
-  const enabledPatterns = unit.patterns.filter(p => p.enabled);
 
   return (
     <>
@@ -115,8 +112,8 @@ export const UnitNode = memo(function UnitNode({ data, selected }: NodeProps<Uni
         </Tooltip>
       </NodeToolbar>
 
-      {/* Pattern overlays - rendered relative to node center */}
-      {enabledPatterns.length > 0 && (
+      {/* Zone overlays - rendered relative to node center */}
+      {unit.zones?.length > 0 && (
         <svg
           className="absolute pointer-events-none"
           style={{
@@ -129,8 +126,8 @@ export const UnitNode = memo(function UnitNode({ data, selected }: NodeProps<Uni
             zIndex: -2,
           }}
         >
-          {enabledPatterns.map((pattern) => (
-            <PatternOverlay key={pattern.id} pattern={pattern} />
+          {unit.zones.map((zone: Zone) => (
+            <ZoneOverlay key={zone.id} zone={zone} />
           ))}
         </svg>
       )}
@@ -190,34 +187,34 @@ export const UnitNode = memo(function UnitNode({ data, selected }: NodeProps<Uni
   );
 });
 
-interface PatternOverlayProps {
-  pattern: WateringPattern;
+interface ZoneOverlayProps {
+  zone: Zone;
 }
 
-function PatternOverlay({ pattern }: PatternOverlayProps) {
-  const colors = PATTERN_COLORS[pattern.type];
+function ZoneOverlay({ zone }: ZoneOverlayProps) {
+  const colors = getZoneColor(zone.colorIndex);
 
-  switch (pattern.type) {
+  switch (zone.type) {
     case 'area':
-      return <AreaPatternOverlay pattern={pattern} colors={colors} />;
+      return <AreaZoneOverlay zone={zone} colors={colors} />;
     case 'spot':
-      return <SpotPatternOverlay pattern={pattern} colors={colors} />;
+      return <SpotZoneOverlay zone={zone} colors={colors} />;
     case 'line':
-      return <LinePatternOverlay pattern={pattern} colors={colors} />;
+      return <LineZoneOverlay zone={zone} colors={colors} />;
     default:
       return null;
   }
 }
 
-interface AreaPatternOverlayProps {
-  pattern: AreaPattern;
+interface AreaZoneOverlayProps {
+  zone: AreaZone;
   colors: { fill: string; stroke: string };
 }
 
-function AreaPatternOverlay({ pattern, colors }: AreaPatternOverlayProps) {
-  if (pattern.points.length < 3) return null;
+function AreaZoneOverlay({ zone, colors }: AreaZoneOverlayProps) {
+  if (zone.points.length < 3) return null;
 
-  const points = pattern.points.map(p => `${p.x},${p.y}`).join(' ');
+  const points = zone.points.map(p => `${p.x},${p.y}`).join(' ');
 
   return (
     <polygon
@@ -225,19 +222,21 @@ function AreaPatternOverlay({ pattern, colors }: AreaPatternOverlayProps) {
       fill={colors.fill}
       stroke={colors.stroke}
       strokeWidth={2}
+      opacity={zone.enabled ? 1 : 0.3}
+      strokeDasharray={zone.enabled ? undefined : '4,4'}
     />
   );
 }
 
-interface SpotPatternOverlayProps {
-  pattern: SpotPattern;
+interface SpotZoneOverlayProps {
+  zone: SpotZone;
   colors: { fill: string; stroke: string };
 }
 
-function SpotPatternOverlay({ pattern, colors }: SpotPatternOverlayProps) {
+function SpotZoneOverlay({ zone, colors }: SpotZoneOverlayProps) {
   return (
-    <g>
-      {pattern.targets.map((target, i) => (
+    <g opacity={zone.enabled ? 1 : 0.3}>
+      {zone.targets.map((target, i) => (
         <circle
           key={i}
           cx={target.x}
@@ -246,30 +245,33 @@ function SpotPatternOverlay({ pattern, colors }: SpotPatternOverlayProps) {
           fill={colors.fill}
           stroke={colors.stroke}
           strokeWidth={2}
+          strokeDasharray={zone.enabled ? undefined : '4,4'}
         />
       ))}
     </g>
   );
 }
 
-interface LinePatternOverlayProps {
-  pattern: LinePattern;
+interface LineZoneOverlayProps {
+  zone: LineZone;
   colors: { fill: string; stroke: string };
 }
 
-function LinePatternOverlay({ pattern, colors }: LinePatternOverlayProps) {
-  if (pattern.path.length < 2) return null;
+function LineZoneOverlay({ zone, colors }: LineZoneOverlayProps) {
+  if (zone.path.length < 2) return null;
 
-  const points = pattern.path.map(p => `${p.x},${p.y}`).join(' ');
+  const points = zone.path.map(p => `${p.x},${p.y}`).join(' ');
 
   return (
     <polyline
       points={points}
       fill="none"
       stroke={colors.stroke}
-      strokeWidth={pattern.width}
+      strokeWidth={zone.width}
       strokeLinecap="round"
       strokeLinejoin="round"
+      opacity={zone.enabled ? 1 : 0.3}
+      strokeDasharray={zone.enabled ? undefined : '4,4'}
     />
   );
 }

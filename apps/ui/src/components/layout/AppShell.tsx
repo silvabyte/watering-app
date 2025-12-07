@@ -7,6 +7,7 @@ import { OnboardingDialog } from '@/components/onboarding/OnboardingDialog';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { KeyboardShortcutsDialog } from '@/components/shared/KeyboardShortcutsDialog';
 import { UnitPanel } from '@/components/canvas/panels/UnitPanel';
+import { ZonePanel } from '@/components/canvas/panels/ZonePanel';
 import { PropertySwitcher } from '@/components/property/PropertySwitcher';
 
 export const AppShell = observer(function AppShell() {
@@ -34,6 +35,7 @@ export const AppShell = observer(function AppShell() {
 
       {/* Panels */}
       <UnitPanel />
+      <ZonePanel />
       <PropertySwitcher />
 
       {/* Modals */}

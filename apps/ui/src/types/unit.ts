@@ -1,4 +1,5 @@
-import type { Point, WateringPattern } from './pattern';
+import type { Point } from './pattern';
+import type { Zone } from './zone';
 
 export type UnitStatus = 'planned' | 'active' | 'offline' | 'error';
 
@@ -12,7 +13,8 @@ export interface Unit {
   hardwareId?: string;
   /** Coverage radius in user's preferred units (default 30ft) */
   coverageRadius: number;
-  patterns: WateringPattern[];
+  /** Watering zones belonging to this unit */
+  zones: Zone[];
   createdAt: string;
   updatedAt: string;
 }
