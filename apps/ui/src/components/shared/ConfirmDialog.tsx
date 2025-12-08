@@ -1,5 +1,4 @@
-import { observer } from 'mobx-react-lite';
-import { useUIStore } from '@/stores/StoreProvider';
+import { observer } from "mobx-react-lite";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -9,14 +8,18 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
+} from "@/components/ui/alert-dialog";
+import { getRootStore } from "@/stores";
 
 export const ConfirmDialog = observer(function ConfirmDialog() {
-  const uiStore = useUIStore();
+  const { uiStore } = getRootStore();
   const { open, title, description } = uiStore.confirmDialog;
 
   return (
-    <AlertDialog open={open} onOpenChange={(open) => !open && uiStore.closeConfirmDialog()}>
+    <AlertDialog
+      onOpenChange={(open) => !open && uiStore.closeConfirmDialog()}
+      open={open}
+    >
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>

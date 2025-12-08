@@ -1,19 +1,18 @@
-import { useCallback, useEffect, useState } from 'react';
-import { observer } from 'mobx-react-lite';
-import { useReactFlow, Panel } from '@xyflow/react';
-import { useCanvasStore, useUserStore } from '@/stores/StoreProvider';
-import { Button } from '@/components/ui/button';
-import type { Point } from '@/types';
+import { Panel, useReactFlow } from "@xyflow/react";
+import { observer } from "mobx-react-lite";
+import { useCallback, useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { getRootStore } from "@/stores";
+import type { Point } from "@/types";
 
-interface MeasureState {
+type MeasureState = {
   startPoint: Point | null;
   endPoint: Point | null;
   mousePosition: Point | null;
-}
+};
 
 export const MeasureLayer = observer(function MeasureLayer() {
-  const canvasStore = useCanvasStore();
-  const userStore = useUserStore();
+  const { canvasStore, userStore } = getRootStore();
   const reactFlowInstance = useReactFlow();
 
   const [measureState, setMeasureState] = useState<MeasureState>({
@@ -22,13 +21,15 @@ export const MeasureLayer = observer(function MeasureLayer() {
     mousePosition: null,
   });
 
-  const isMeasuring = canvasStore.selectedTool === 'measure';
+  const isMeasuring = canvasStore.selectedTool === "measure";
   const measurementUnit = userStore.measurementUnit;
-  const unitLabel = measurementUnit === 'feet' ? 'ft' : 'm';
+  const unitLabel = measurementUnit === "feet" ? "ft" : "m";
 
   // Track mouse position
   useEffect(() => {
-    if (!isMeasuring) return;
+    if (!isMeasuring) {
+      return;
+    }
 
     const handleMouseMove = (e: MouseEvent) => {
       const flowPosition = reactFlowInstance.screenToFlowPosition({
@@ -43,14 +44,14 @@ export const MeasureLayer = observer(function MeasureLayer() {
       }));
     };
 
-    window.addEventListener('mousemove', handleMouseMove);
-    return () => window.removeEventListener('mousemove', handleMouseMove);
+    window.addEventListener("mousemove", handleMouseMove);
+    return () => window.removeEventListener("mousemove", handleMouseMove);
   }, [isMeasuring, reactFlowInstance, canvasStore]);
 
   // Handle clicks for measurement
   const handleClick = useCallback(
     (event: React.MouseEvent) => {
-      if ((event.target as HTMLElement).closest('.react-flow__node')) {
+      if ((event.target as HTMLElement).closest(".react-flow__node")) {
         return;
       }
 
@@ -70,39 +71,44 @@ export const MeasureLayer = observer(function MeasureLayer() {
           endPoint: null,
           mousePosition: snappedPosition,
         });
-      } else if (!measureState.endPoint) {
-        // Set end point and complete measurement
-        setMeasureState((prev) => ({
-          ...prev,
-          endPoint: snappedPosition,
-        }));
-      } else {
+      } else if (measureState.endPoint) {
         // Start new measurement
         setMeasureState({
           startPoint: snappedPosition,
           endPoint: null,
           mousePosition: snappedPosition,
         });
+      } else {
+        // Set end point and complete measurement
+        setMeasureState((prev) => ({
+          ...prev,
+          endPoint: snappedPosition,
+        }));
       }
     },
-    [canvasStore, reactFlowInstance, measureState.startPoint, measureState.endPoint]
+    [
+      canvasStore,
+      reactFlowInstance,
+      measureState.startPoint,
+      measureState.endPoint,
+    ]
   );
 
   // Cancel on escape
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && isMeasuring) {
+      if (e.key === "Escape" && isMeasuring) {
         setMeasureState({
           startPoint: null,
           endPoint: null,
           mousePosition: null,
         });
-        canvasStore.setTool('select');
+        canvasStore.setTool("select");
       }
     };
 
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
   }, [isMeasuring, canvasStore]);
 
   // Calculate distance between two points
@@ -123,7 +129,9 @@ export const MeasureLayer = observer(function MeasureLayer() {
     }
   }, [isMeasuring]);
 
-  if (!isMeasuring) return null;
+  if (!isMeasuring) {
+    return null;
+  }
 
   const { startPoint, endPoint, mousePosition } = measureState;
   const currentEndPoint = endPoint || mousePosition;
@@ -146,33 +154,33 @@ export const MeasureLayer = observer(function MeasureLayer() {
       {/* Click handler overlay */}
       <div
         className="absolute inset-0 z-10"
-        style={{ cursor: 'crosshair' }}
         onClick={handleClick}
+        style={{ cursor: "crosshair" }}
       />
 
       {/* Measurement line SVG */}
       {screenStart && screenEnd && (
         <svg
-          className="absolute inset-0 pointer-events-none z-20"
-          style={{ overflow: 'visible' }}
+          className="pointer-events-none absolute inset-0 z-20"
+          style={{ overflow: "visible" }}
         >
           {/* Main measurement line */}
           <line
-            x1={screenStart.x}
-            y1={screenStart.y}
-            x2={screenEnd.x}
-            y2={screenEnd.y}
             stroke="hsl(var(--primary))"
+            strokeDasharray={endPoint ? undefined : "5,5"}
             strokeWidth={2}
-            strokeDasharray={endPoint ? undefined : '5,5'}
+            x1={screenStart.x}
+            x2={screenEnd.x}
+            y1={screenStart.y}
+            y2={screenEnd.y}
           />
 
           {/* Start point */}
           <circle
             cx={screenStart.x}
             cy={screenStart.y}
-            r={6}
             fill="hsl(var(--primary))"
+            r={6}
             stroke="hsl(var(--background))"
             strokeWidth={2}
           />
@@ -181,8 +189,10 @@ export const MeasureLayer = observer(function MeasureLayer() {
           <circle
             cx={screenEnd.x}
             cy={screenEnd.y}
+            fill={
+              endPoint ? "hsl(var(--primary))" : "hsl(var(--primary) / 0.5)"
+            }
             r={6}
-            fill={endPoint ? 'hsl(var(--primary))' : 'hsl(var(--primary) / 0.5)'}
             stroke="hsl(var(--background))"
             strokeWidth={2}
           />
@@ -192,19 +202,19 @@ export const MeasureLayer = observer(function MeasureLayer() {
             <g>
               {/* Background for readability */}
               <rect
-                x={(screenStart.x + screenEnd.x) / 2 - 30}
-                y={(screenStart.y + screenEnd.y) / 2 - 12}
-                width={60}
+                fill="hsl(var(--background))"
                 height={24}
                 rx={4}
-                fill="hsl(var(--background))"
                 stroke="hsl(var(--border))"
+                width={60}
+                x={(screenStart.x + screenEnd.x) / 2 - 30}
+                y={(screenStart.y + screenEnd.y) / 2 - 12}
               />
               <text
+                className="fill-foreground font-medium text-xs"
+                textAnchor="middle"
                 x={(screenStart.x + screenEnd.x) / 2}
                 y={(screenStart.y + screenEnd.y) / 2 + 4}
-                textAnchor="middle"
-                className="text-xs font-medium fill-foreground"
               >
                 {distance.toFixed(1)} {unitLabel}
               </text>
@@ -214,9 +224,9 @@ export const MeasureLayer = observer(function MeasureLayer() {
       )}
 
       {/* Instructions panel */}
-      <Panel position="top-center" className="!top-2">
-        <div className="bg-background/95 backdrop-blur border rounded-lg px-4 py-2 shadow-lg">
-          <p className="text-sm text-muted-foreground">
+      <Panel className="!top-2" position="top-center">
+        <div className="rounded-lg border bg-background/95 px-4 py-2 shadow-lg backdrop-blur">
+          <p className="text-muted-foreground text-sm">
             {getInstructions(startPoint, endPoint)}
           </p>
         </div>
@@ -224,16 +234,14 @@ export const MeasureLayer = observer(function MeasureLayer() {
 
       {/* Distance display when completed */}
       {endPoint && (
-        <Panel position="bottom-center" className="!bottom-4">
+        <Panel className="!bottom-4" position="bottom-center">
           <div className="flex items-center gap-2">
-            <div className="bg-background/95 backdrop-blur border rounded-lg px-4 py-2 shadow-lg">
-              <p className="text-sm font-medium">
+            <div className="rounded-lg border bg-background/95 px-4 py-2 shadow-lg backdrop-blur">
+              <p className="font-medium text-sm">
                 Distance: {distance.toFixed(1)} {unitLabel}
               </p>
             </div>
             <Button
-              variant="outline"
-              size="sm"
               onClick={() => {
                 setMeasureState({
                   startPoint: null,
@@ -241,20 +249,22 @@ export const MeasureLayer = observer(function MeasureLayer() {
                   mousePosition: null,
                 });
               }}
+              size="sm"
+              variant="outline"
             >
               New Measurement
             </Button>
             <Button
-              variant="outline"
-              size="sm"
               onClick={() => {
                 setMeasureState({
                   startPoint: null,
                   endPoint: null,
                   mousePosition: null,
                 });
-                canvasStore.setTool('select');
+                canvasStore.setTool("select");
               }}
+              size="sm"
+              variant="outline"
             >
               Done
             </Button>
@@ -265,12 +275,15 @@ export const MeasureLayer = observer(function MeasureLayer() {
   );
 });
 
-function getInstructions(startPoint: Point | null, endPoint: Point | null): string {
+function getInstructions(
+  startPoint: Point | null,
+  endPoint: Point | null
+): string {
   if (!startPoint) {
-    return 'Click to set the start point of measurement';
+    return "Click to set the start point of measurement";
   }
   if (!endPoint) {
-    return 'Click to set the end point';
+    return "Click to set the end point";
   }
-  return 'Measurement complete. Click to start a new measurement.';
+  return "Measurement complete. Click to start a new measurement.";
 }

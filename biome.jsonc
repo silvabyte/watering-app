@@ -1,0 +1,50 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "extends": ["ultracite/core", "ultracite/react"],
+  "javascript": {
+    "globals": ["Bun"]
+  },
+  "linter": {
+    "rules": {
+      "style": {
+        // PascalCase is standard for React components
+        "useFilenamingConvention": "off",
+        // Nested ternaries are sometimes clearer
+        "noNestedTernary": "warn"
+      },
+      "nursery": {
+        // `observer(function Name() {})` pattern shadows intentionally
+        "noShadow": "off",
+        // ++/-- are fine
+        "noIncrementDecrement": "off",
+        // && patterns with booleans are fine in React JSX
+        "noLeakedRender": "off"
+      },
+      "complexity": {
+        // Some callbacks are inherently complex
+        "noExcessiveCognitiveComplexity": "warn"
+      },
+      "a11y": {
+        // Canvas overlays need click handlers on divs
+        "noNoninteractiveElementInteractions": "off",
+        "noStaticElementInteractions": "off",
+        "useKeyWithClickEvents": "off",
+        // Decorative SVGs don't need titles
+        "noSvgWithoutTitle": "off"
+      },
+      "suspicious": {
+        // Sometimes index is the only stable key
+        "noArrayIndexKey": "warn"
+      },
+      "performance": {
+        // Radix UI uses namespace imports by design
+        "noNamespaceImport": "warn",
+        // Barrel files are intentional for clean imports
+        "noBarrelFile": "off"
+      }
+    }
+  },
+  "files": {
+    "includes": ["apps/**", "*.json", "*.jsonc"]
+  }
+}

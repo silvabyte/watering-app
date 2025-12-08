@@ -1,25 +1,32 @@
-import { observer } from 'mobx-react-lite';
-import { Droplets, Undo2, Redo2, Settings, ChevronDown, Home, Plus, HelpCircle } from 'lucide-react';
-import { usePropertyStore, useHistoryStore, useUIStore } from '@/stores/StoreProvider';
-import { Button } from '@/components/ui/button';
 import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from '@/components/ui/tooltip';
+  ChevronDown,
+  Droplets,
+  HelpCircle,
+  Home,
+  Plus,
+  Redo2,
+  Settings,
+  Undo2,
+} from "lucide-react";
+import { observer } from "mobx-react-lite";
+import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
-import { Kbd } from '@/components/ui/kbd';
+} from "@/components/ui/dropdown-menu";
+import { Kbd } from "@/components/ui/kbd";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import { getRootStore } from "@/stores";
 
 export const Header = observer(function Header() {
-  const propertyStore = usePropertyStore();
-  const historyStore = useHistoryStore();
-  const uiStore = useUIStore();
+  const { propertyStore, historyStore, uiStore } = getRootStore();
 
   const currentProperty = propertyStore.currentProperty;
   const properties = propertyStore.propertiesForCurrentOrg;
@@ -29,35 +36,41 @@ export const Header = observer(function Header() {
   };
 
   const handleOpenSwitcher = () => {
-    uiStore.openPanel('property-switcher');
+    uiStore.openPanel("property-switcher");
   };
 
   return (
-    <header className="h-14 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 flex items-center justify-between px-4 shrink-0">
+    <header className="flex h-14 shrink-0 items-center justify-between border-b bg-background/95 px-4 backdrop-blur supports-[backdrop-filter]:bg-background/60">
       {/* Left: Logo and property name */}
       <div className="flex items-center gap-4">
         <div className="flex items-center gap-2">
           <Droplets className="h-6 w-6 text-primary" />
-          <span className="font-semibold text-lg hidden sm:inline">watering.app</span>
+          <span className="hidden font-semibold text-lg sm:inline">
+            watering.app
+          </span>
         </div>
 
         {currentProperty && (
           <>
-            <span className="text-muted-foreground hidden sm:inline">/</span>
+            <span className="hidden text-muted-foreground sm:inline">/</span>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" className="gap-1 px-2">
+                <Button className="gap-1 px-2" variant="ghost">
                   <Home className="h-4 w-4 text-muted-foreground" />
-                  <span className="max-w-32 truncate">{currentProperty.name}</span>
+                  <span className="max-w-32 truncate">
+                    {currentProperty.name}
+                  </span>
                   <ChevronDown className="h-4 w-4 text-muted-foreground" />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start" className="w-56">
                 {properties.slice(0, 5).map((property) => (
                   <DropdownMenuItem
+                    className={
+                      property.id === currentProperty.id ? "bg-accent" : ""
+                    }
                     key={property.id}
                     onClick={() => handleQuickSwitch(property.id)}
-                    className={property.id === currentProperty.id ? 'bg-accent' : ''}
                   >
                     <Home className="mr-2 h-4 w-4" />
                     <span className="truncate">{property.name}</span>
@@ -88,10 +101,10 @@ export const Header = observer(function Header() {
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => historyStore.undo()}
               disabled={!historyStore.canUndo}
+              onClick={() => historyStore.undo()}
+              size="icon"
+              variant="ghost"
             >
               <Undo2 className="h-4 w-4" />
             </Button>
@@ -107,10 +120,10 @@ export const Header = observer(function Header() {
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => historyStore.redo()}
               disabled={!historyStore.canRedo}
+              onClick={() => historyStore.redo()}
+              size="icon"
+              variant="ghost"
             >
               <Redo2 className="h-4 w-4" />
             </Button>
@@ -126,9 +139,9 @@ export const Header = observer(function Header() {
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
-              variant="ghost"
+              onClick={() => uiStore.openPanel("keyboard-shortcuts")}
               size="icon"
-              onClick={() => uiStore.openPanel('keyboard-shortcuts')}
+              variant="ghost"
             >
               <HelpCircle className="h-4 w-4" />
             </Button>
@@ -143,7 +156,7 @@ export const Header = observer(function Header() {
         {/* Settings placeholder */}
         <Tooltip>
           <TooltipTrigger asChild>
-            <Button variant="ghost" size="icon">
+            <Button size="icon" variant="ghost">
               <Settings className="h-4 w-4" />
             </Button>
           </TooltipTrigger>

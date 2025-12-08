@@ -1,31 +1,39 @@
-import { useCallback, useState, type ReactNode } from 'react';
-import { observer } from 'mobx-react-lite';
-import { Plus, Pentagon, CircleDot, Spline, Grid3X3, Magnet } from 'lucide-react';
-import { useReactFlow } from '@xyflow/react';
+import { useReactFlow } from "@xyflow/react";
+import {
+  CircleDot,
+  Grid3X3,
+  Magnet,
+  Pentagon,
+  Plus,
+  Spline,
+} from "lucide-react";
+import { observer } from "mobx-react-lite";
+import { type ReactNode, useCallback, useState } from "react";
 import {
   ContextMenu,
+  ContextMenuCheckboxItem,
   ContextMenuContent,
   ContextMenuItem,
   ContextMenuSeparator,
-  ContextMenuCheckboxItem,
   ContextMenuShortcut,
   ContextMenuTrigger,
-} from '@/components/ui/context-menu';
-import { useCanvasStore, useUnitStore, useUIStore } from '@/stores/StoreProvider';
+} from "@/components/ui/context-menu";
+import { getRootStore } from "@/stores";
 
-interface CanvasContextMenuProps {
+type CanvasContextMenuProps = {
   children: ReactNode;
-}
+};
 
 export const CanvasContextMenu = observer(function CanvasContextMenu({
   children,
 }: CanvasContextMenuProps) {
-  const canvasStore = useCanvasStore();
-  const unitStore = useUnitStore();
-  const uiStore = useUIStore();
+  const { canvasStore, unitStore, uiStore } = getRootStore();
   const reactFlowInstance = useReactFlow();
-  
-  const [clickPosition, setClickPosition] = useState<{ x: number; y: number } | null>(null);
+
+  const [clickPosition, setClickPosition] = useState<{
+    x: number;
+    y: number;
+  } | null>(null);
 
   const handleContextMenu = useCallback(
     (event: React.MouseEvent) => {
@@ -40,7 +48,9 @@ export const CanvasContextMenu = observer(function CanvasContextMenu({
   );
 
   const handleAddUnit = useCallback(() => {
-    if (!clickPosition) return;
+    if (!clickPosition) {
+      return;
+    }
 
     const snappedPosition = canvasStore.snapToGrid
       ? canvasStore.snapPoint(clickPosition)
@@ -48,11 +58,11 @@ export const CanvasContextMenu = observer(function CanvasContextMenu({
 
     const unit = unitStore.createUnit(snappedPosition);
     canvasStore.selectUnit(unit.id);
-    uiStore.openPanel('unit-config');
+    uiStore.openPanel("unit-config");
   }, [clickPosition, canvasStore, unitStore, uiStore]);
 
   const handleSelectTool = useCallback(
-    (tool: 'draw-area' | 'add-spots' | 'draw-line') => {
+    (tool: "draw-area" | "add-spots" | "draw-line") => {
       canvasStore.setTool(tool);
     },
     [canvasStore]
@@ -69,29 +79,29 @@ export const CanvasContextMenu = observer(function CanvasContextMenu({
           Add Unit Here
           <ContextMenuShortcut>U</ContextMenuShortcut>
         </ContextMenuItem>
-        
+
         <ContextMenuSeparator />
-        
-        <ContextMenuItem onClick={() => handleSelectTool('draw-area')}>
+
+        <ContextMenuItem onClick={() => handleSelectTool("draw-area")}>
           <Pentagon className="mr-2 h-4 w-4" />
           Draw Area Pattern
           <ContextMenuShortcut>A</ContextMenuShortcut>
         </ContextMenuItem>
-        
-        <ContextMenuItem onClick={() => handleSelectTool('add-spots')}>
+
+        <ContextMenuItem onClick={() => handleSelectTool("add-spots")}>
           <CircleDot className="mr-2 h-4 w-4" />
           Add Spot Pattern
           <ContextMenuShortcut>S</ContextMenuShortcut>
         </ContextMenuItem>
-        
-        <ContextMenuItem onClick={() => handleSelectTool('draw-line')}>
+
+        <ContextMenuItem onClick={() => handleSelectTool("draw-line")}>
           <Spline className="mr-2 h-4 w-4" />
           Draw Line Pattern
           <ContextMenuShortcut>L</ContextMenuShortcut>
         </ContextMenuItem>
-        
+
         <ContextMenuSeparator />
-        
+
         <ContextMenuCheckboxItem
           checked={canvasStore.gridEnabled}
           onCheckedChange={() => canvasStore.toggleGrid()}
@@ -100,7 +110,7 @@ export const CanvasContextMenu = observer(function CanvasContextMenu({
           Show Grid
           <ContextMenuShortcut>G</ContextMenuShortcut>
         </ContextMenuCheckboxItem>
-        
+
         <ContextMenuCheckboxItem
           checked={canvasStore.snapToGrid}
           onCheckedChange={() => canvasStore.toggleSnapToGrid()}

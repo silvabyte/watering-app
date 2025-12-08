@@ -1,19 +1,22 @@
-import { makeAutoObservable } from 'mobx';
-import type { CanvasTool, DrawingState, Point } from '@/types';
-import type { RootStore } from './RootStore';
+import { makeAutoObservable } from "mobx";
+import type { CanvasTool, Point } from "@/types";
+import type { RootStore } from "./RootStore";
 
 export class CanvasStore {
   rootStore: RootStore;
-  
-  selectedTool: CanvasTool = 'select';
+
+  selectedTool: CanvasTool = "select";
   selectedUnitId: string | null = null;
   selectedZoneId: string | null = null;
-  
-  drawingState: DrawingState = {
-    isDrawing: false,
-    currentPoints: [],
-    targetUnitId: undefined,
-  };
+
+  // Drawing state - individual observable properties for fine-grained reactivity
+  isDrawing = false;
+  currentPoints: Point[] = [];
+  targetUnitId: string | undefined = undefined;
+  activeSpotZoneId: string | undefined = undefined;
+
+  // Mouse position for drawing preview
+  mousePosition: Point | null = null;
 
   constructor(rootStore: RootStore) {
     this.rootStore = rootStore;
@@ -22,15 +25,23 @@ export class CanvasStore {
 
   // Grid settings come from current property's canvas state
   get gridEnabled(): boolean {
-    return this.rootStore.propertyStore.currentProperty?.canvasState.gridEnabled ?? true;
+    return (
+      this.rootStore.propertyStore.currentProperty?.canvasState.gridEnabled ??
+      true
+    );
   }
 
   get snapToGrid(): boolean {
-    return this.rootStore.propertyStore.currentProperty?.canvasState.snapToGrid ?? true;
+    return (
+      this.rootStore.propertyStore.currentProperty?.canvasState.snapToGrid ??
+      true
+    );
   }
 
   get gridSize(): number {
-    return this.rootStore.propertyStore.currentProperty?.canvasState.gridSize ?? 10;
+    return (
+      this.rootStore.propertyStore.currentProperty?.canvasState.gridSize ?? 10
+    );
   }
 
   setTool(tool: CanvasTool): void {
@@ -66,34 +77,36 @@ export class CanvasStore {
   }
 
   // Drawing state management
-  startDrawing(targetUnitId?: string): void {
-    this.drawingState = {
-      isDrawing: true,
-      currentPoints: [],
-      targetUnitId,
-    };
+  startDrawing(unitId?: string, spotZoneId?: string): void {
+    this.isDrawing = true;
+    this.currentPoints = [];
+    this.targetUnitId = unitId;
+    this.activeSpotZoneId = spotZoneId;
   }
 
   addDrawingPoint(point: Point): void {
-    if (this.drawingState.isDrawing) {
+    if (this.isDrawing) {
       // Snap to grid if enabled
       const snappedPoint = this.snapToGrid ? this.snapPoint(point) : point;
-      this.drawingState.currentPoints.push(snappedPoint);
+      this.currentPoints.push(snappedPoint);
     }
   }
 
   cancelDrawing(): void {
-    this.drawingState = {
-      isDrawing: false,
-      currentPoints: [],
-      targetUnitId: undefined,
-    };
+    this.isDrawing = false;
+    this.currentPoints = [];
+    this.targetUnitId = undefined;
+    this.activeSpotZoneId = undefined;
   }
 
   finishDrawing(): Point[] {
-    const points = [...this.drawingState.currentPoints];
+    const points = [...this.currentPoints];
     this.cancelDrawing();
     return points;
+  }
+
+  setMousePosition(position: Point | null): void {
+    this.mousePosition = position;
   }
 
   snapPoint(point: Point): Point {

@@ -1,36 +1,31 @@
-import { observer } from 'mobx-react-lite';
-import { usePropertyStore, useUIStore, useUserStore } from '@/stores/StoreProvider';
-import { useKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts';
-import { PropertyCanvas } from '@/components/canvas/PropertyCanvas';
-import { Header } from './Header';
-import { OnboardingDialog } from '@/components/onboarding/OnboardingDialog';
-import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
-import { KeyboardShortcutsDialog } from '@/components/shared/KeyboardShortcutsDialog';
-import { UnitPanel } from '@/components/canvas/panels/UnitPanel';
-import { ZonePanel } from '@/components/canvas/panels/ZonePanel';
-import { PropertySwitcher } from '@/components/property/PropertySwitcher';
+import { observer } from "mobx-react-lite";
+import { PropertyCanvas } from "@/components/canvas/PropertyCanvas";
+import { UnitPanel } from "@/components/canvas/panels/UnitPanel";
+import { ZonePanel } from "@/components/canvas/panels/ZonePanel";
+import { OnboardingDialog } from "@/components/onboarding/OnboardingDialog";
+import { PropertySwitcher } from "@/components/property/PropertySwitcher";
+import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
+import { KeyboardShortcutsDialog } from "@/components/shared/KeyboardShortcutsDialog";
+import { useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts";
+import { getRootStore } from "@/stores";
+import { Header } from "./Header";
 
 export const AppShell = observer(function AppShell() {
-  const propertyStore = usePropertyStore();
-  const uiStore = useUIStore();
-  const userStore = useUserStore();
+  const { propertyStore, uiStore, userStore } = getRootStore();
 
   // Register keyboard shortcuts
   useKeyboardShortcuts();
 
   const hasProperty = propertyStore.currentProperty !== null;
-  const showOnboarding = !userStore.isOnboarded || uiStore.isPanelOpen('onboarding');
+  const showOnboarding =
+    !userStore.isOnboarded || uiStore.isPanelOpen("onboarding");
 
   return (
-    <div className="h-screen w-screen flex flex-col bg-background overflow-hidden">
+    <div className="flex h-screen w-screen flex-col overflow-hidden bg-background">
       <Header />
-      
-      <main className="flex-1 relative">
-        {hasProperty ? (
-          <PropertyCanvas />
-        ) : (
-          <EmptyState />
-        )}
+
+      <main className="relative flex-1">
+        {hasProperty ? <PropertyCanvas /> : <EmptyState />}
       </main>
 
       {/* Panels */}
@@ -47,22 +42,25 @@ export const AppShell = observer(function AppShell() {
 });
 
 function EmptyState() {
-  const propertyStore = usePropertyStore();
+  const { propertyStore } = getRootStore();
 
   const handleCreateProperty = () => {
-    propertyStore.createProperty('My Property');
+    propertyStore.createProperty("My Property");
   };
 
   return (
-    <div className="flex items-center justify-center h-full">
-      <div className="text-center space-y-4">
-        <h2 className="text-2xl font-semibold text-foreground">No properties yet</h2>
-        <p className="text-muted-foreground max-w-md">
+    <div className="flex h-full items-center justify-center">
+      <div className="space-y-4 text-center">
+        <h2 className="font-semibold text-2xl text-foreground">
+          No properties yet
+        </h2>
+        <p className="max-w-md text-muted-foreground">
           Create your first property to start planning your watering system.
         </p>
         <button
+          className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 font-medium text-primary-foreground text-sm transition-colors hover:bg-primary/90"
           onClick={handleCreateProperty}
-          className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors"
+          type="button"
         >
           Create Property
         </button>

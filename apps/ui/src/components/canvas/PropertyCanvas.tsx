@@ -1,28 +1,28 @@
-import { useCallback, useEffect, useRef } from 'react';
-import { observer } from 'mobx-react-lite';
 import {
-  ReactFlow,
+  applyNodeChanges,
   Background,
+  BackgroundVariant,
   Controls,
   MiniMap,
-  useNodesState,
-  useEdgesState,
-  useReactFlow,
-  ReactFlowProvider,
-  BackgroundVariant,
   type Node,
   type NodeChange,
-  applyNodeChanges,
-} from '@xyflow/react';
-import '@xyflow/react/dist/style.css';
+  ReactFlow,
+  ReactFlowProvider,
+  useEdgesState,
+  useNodesState,
+  useReactFlow,
+} from "@xyflow/react";
+import { observer } from "mobx-react-lite";
+import { useCallback, useEffect, useRef } from "react";
+import "@xyflow/react/dist/style.css";
 
-import { usePropertyStore, useUnitStore, useCanvasStore, useHistoryStore, useUIStore } from '@/stores/StoreProvider';
-import { UnitNode } from './nodes/UnitNode';
-import { ToolPalette } from './tools/ToolPalette';
-import { DrawingLayer } from './tools/DrawingLayer';
-import { MeasureLayer } from './tools/MeasureLayer';
-import { CanvasContextMenu } from './CanvasContextMenu';
-import type { Unit } from '@/types';
+import { getRootStore } from "@/stores";
+import type { Unit } from "@/types";
+import { CanvasContextMenu } from "./CanvasContextMenu";
+import { UnitNode } from "./nodes/UnitNode";
+import { DrawingLayer } from "./tools/DrawingLayer";
+import { MeasureLayer } from "./tools/MeasureLayer";
+import { ToolPalette } from "./tools/ToolPalette";
 
 // Custom node types
 const nodeTypes = {
@@ -33,7 +33,7 @@ const nodeTypes = {
 function unitToNode(unit: Unit): Node {
   return {
     id: unit.id,
-    type: 'unit',
+    type: "unit",
     position: unit.position,
     data: {
       unit,
@@ -42,11 +42,8 @@ function unitToNode(unit: Unit): Node {
 }
 
 const PropertyCanvasInner = observer(function PropertyCanvasInner() {
-  const propertyStore = usePropertyStore();
-  const unitStore = useUnitStore();
-  const canvasStore = useCanvasStore();
-  const historyStore = useHistoryStore();
-  const uiStore = useUIStore();
+  const { propertyStore, unitStore, canvasStore, historyStore, uiStore } =
+    getRootStore();
   const reactFlowInstance = useReactFlow();
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -59,19 +56,21 @@ const PropertyCanvasInner = observer(function PropertyCanvasInner() {
 
   // Create a serialized version of units to detect deep changes
   // This ensures re-render when unit properties (like name) change
-  const unitsSnapshot = JSON.stringify(units.map(u => ({ 
-    id: u.id, 
-    name: u.name, 
-    position: u.position, 
-    zones: u.zones?.length ?? 0,
-    status: u.status,
-    coverageRadius: u.coverageRadius,
-  })));
+  const _unitsSnapshot = JSON.stringify(
+    units.map((u) => ({
+      id: u.id,
+      name: u.name,
+      position: u.position,
+      zones: u.zones?.length ?? 0,
+      status: u.status,
+      coverageRadius: u.coverageRadius,
+    }))
+  );
 
   // Sync nodes when units change (including property changes)
   useEffect(() => {
     setNodes(units.map(unitToNode));
-  }, [unitsSnapshot, setNodes, units]);
+  }, [setNodes, units]);
 
   // Handle node changes (position, selection, etc.)
   const onNodesChange = useCallback(
@@ -81,13 +80,13 @@ const PropertyCanvasInner = observer(function PropertyCanvasInner() {
 
       // Sync position changes back to MobX store
       for (const change of changes) {
-        if (change.type === 'position' && change.position) {
+        if (change.type === "position" && change.position) {
           unitStore.updateUnitPosition(change.id, change.position);
         }
-        if (change.type === 'select') {
+        if (change.type === "select") {
           if (change.selected) {
             canvasStore.selectUnit(change.id);
-            uiStore.openPanel('unit-config');
+            uiStore.openPanel("unit-config");
           } else if (canvasStore.selectedUnitId === change.id) {
             canvasStore.selectUnit(null);
           }
@@ -105,7 +104,7 @@ const PropertyCanvasInner = observer(function PropertyCanvasInner() {
   // Handle canvas click - add unit if in add-unit mode
   const onPaneClick = useCallback(
     (event: React.MouseEvent) => {
-      if (canvasStore.selectedTool === 'add-unit') {
+      if (canvasStore.selectedTool === "add-unit") {
         // Convert screen coordinates to flow coordinates
         const flowPosition = reactFlowInstance.screenToFlowPosition({
           x: event.clientX,
@@ -118,17 +117,17 @@ const PropertyCanvasInner = observer(function PropertyCanvasInner() {
           : flowPosition;
 
         const unit = unitStore.createUnit(snappedPosition);
-        
+
         // Select the new unit and open config panel
         canvasStore.selectUnit(unit.id);
-        uiStore.openPanel('unit-config');
-        
+        uiStore.openPanel("unit-config");
+
         // Switch back to select tool
-        canvasStore.setTool('select');
+        canvasStore.setTool("select");
       } else {
         // Deselect when clicking empty canvas
         canvasStore.selectUnit(null);
-        uiStore.closePanel('unit-config');
+        uiStore.closePanel("unit-config");
       }
     },
     [canvasStore, unitStore, uiStore, reactFlowInstance]
@@ -148,60 +147,65 @@ const PropertyCanvasInner = observer(function PropertyCanvasInner() {
     return null;
   }
 
-  const { viewport, gridEnabled, snapToGrid: snap, gridSize } = property.canvasState;
+  const {
+    viewport,
+    gridEnabled,
+    snapToGrid: snap,
+    gridSize,
+  } = property.canvasState;
 
   // Cursor based on current tool
   const getCursor = () => {
     switch (canvasStore.selectedTool) {
-      case 'add-unit':
-        return 'crosshair';
-      case 'draw-area':
-      case 'draw-line':
-      case 'add-spots':
-        return 'crosshair';
-      case 'measure':
-        return 'crosshair';
+      case "add-unit":
+        return "crosshair";
+      case "draw-area":
+      case "draw-line":
+      case "add-spots":
+        return "crosshair";
+      case "measure":
+        return "crosshair";
       default:
-        return 'grab';
+        return "grab";
     }
   };
 
   return (
     <CanvasContextMenu>
-      <div ref={containerRef} className="w-full h-full relative">
+      <div className="relative h-full w-full" ref={containerRef}>
         <ReactFlow
-          nodes={nodes}
-          edges={edges}
-          onNodesChange={onNodesChange}
-          onEdgesChange={onEdgesChange}
-          onNodeDragStop={onNodeDragStop}
-          onPaneClick={onPaneClick}
-          onMoveEnd={onMoveEnd}
-          nodeTypes={nodeTypes}
+          className="bg-background"
           defaultViewport={viewport}
-          snapToGrid={snap}
-          snapGrid={[gridSize, gridSize]}
+          deleteKeyCode={["Backspace", "Delete"]}
+          edges={edges}
           fitView
           fitViewOptions={{ padding: 0.2 }}
-          className="bg-background"
+          multiSelectionKeyCode={["Meta", "Control"]}
+          nodes={nodes}
+          nodeTypes={nodeTypes}
+          onEdgesChange={onEdgesChange}
+          onMoveEnd={onMoveEnd}
+          onNodeDragStop={onNodeDragStop}
+          onNodesChange={onNodesChange}
+          onPaneClick={onPaneClick}
+          selectionKeyCode={["Shift"]}
+          snapGrid={[gridSize, gridSize]}
+          snapToGrid={snap}
           style={{ cursor: getCursor() }}
-          deleteKeyCode={['Backspace', 'Delete']}
-          selectionKeyCode={['Shift']}
-          multiSelectionKeyCode={['Meta', 'Control']}
         >
           {gridEnabled && (
             <Background
-              variant={BackgroundVariant.Dots}
+              color="hsl(var(--muted-foreground) / 0.3)"
               gap={gridSize}
               size={1}
-              color="hsl(var(--muted-foreground) / 0.3)"
+              variant={BackgroundVariant.Dots}
             />
           )}
           <Controls className="!bg-background !border !shadow-sm" />
           <MiniMap
-            nodeColor={() => 'hsl(var(--primary))'}
-            maskColor="hsl(var(--background) / 0.8)"
             className="!bg-background !border !shadow-sm"
+            maskColor="hsl(var(--background) / 0.8)"
+            nodeColor={() => "hsl(var(--primary))"}
           />
         </ReactFlow>
 

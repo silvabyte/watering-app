@@ -1,11 +1,11 @@
-import { makeAutoObservable } from 'mobx';
-import type { User, UserPreferences, MeasurementUnit } from '@/types';
-import { DEFAULT_USER_PREFERENCES } from '@/types';
-import type { RootStore } from './RootStore';
+import { makeAutoObservable } from "mobx";
+import type { MeasurementUnit, User, UserPreferences } from "@/types";
+import { DEFAULT_USER_PREFERENCES } from "@/types";
+import type { RootStore } from "./RootStore";
 
 export class UserStore {
   rootStore: RootStore;
-  
+
   user: User | null = null;
 
   constructor(rootStore: RootStore) {

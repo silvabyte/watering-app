@@ -1,26 +1,29 @@
-import { observer } from 'mobx-react-lite';
-import { StoreProvider } from '@/stores/StoreProvider';
-import { Toaster } from '@/components/ui/sonner';
-import { AppShell } from '@/components/layout/AppShell';
-import './index.css';
+import { observer } from "mobx-react-lite";
+import { useEffect, useState } from "react";
+import { AppShell } from "@/components/layout/AppShell";
+import { Toaster } from "@/components/ui/sonner";
+import { getRootStore } from "@/stores";
+import "./index.css";
 
-function AppContent() {
+const App = observer(function App() {
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    getRootStore().init();
+    setReady(true);
+  }, []);
+
+  if (!ready) {
+    return null;
+  }
+
   return (
     <>
       <AppShell />
       <Toaster position="bottom-right" />
     </>
   );
-}
+});
 
-const ObservedAppContent = observer(AppContent);
-
-export function App() {
-  return (
-    <StoreProvider>
-      <ObservedAppContent />
-    </StoreProvider>
-  );
-}
-
+export { App };
 export default App;

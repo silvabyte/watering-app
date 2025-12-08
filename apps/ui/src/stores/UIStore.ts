@@ -1,11 +1,16 @@
-import { makeAutoObservable } from 'mobx';
-import type { RootStore } from './RootStore';
+import { makeAutoObservable } from "mobx";
+import type { RootStore } from "./RootStore";
 
-export type PanelType = 'property-switcher' | 'unit-config' | 'zone-config' | 'onboarding' | 'keyboard-shortcuts';
+export type PanelType =
+  | "property-switcher"
+  | "unit-config"
+  | "zone-config"
+  | "onboarding"
+  | "keyboard-shortcuts";
 
 export class UIStore {
   rootStore: RootStore;
-  
+
   openPanels: Set<PanelType> = new Set();
   confirmDialog: {
     open: boolean;
@@ -14,9 +19,11 @@ export class UIStore {
     onConfirm: () => void;
   } = {
     open: false,
-    title: '',
-    description: '',
-    onConfirm: () => {},
+    title: "",
+    description: "",
+    onConfirm: () => {
+      // placeholder
+    },
   };
 
   constructor(rootStore: RootStore) {
@@ -49,7 +56,11 @@ export class UIStore {
   }
 
   // Confirm dialog
-  showConfirmDialog(title: string, description: string, onConfirm: () => void): void {
+  showConfirmDialog(
+    title: string,
+    description: string,
+    onConfirm: () => void
+  ): void {
     this.confirmDialog = {
       open: true,
       title,
@@ -61,9 +72,11 @@ export class UIStore {
   closeConfirmDialog(): void {
     this.confirmDialog = {
       open: false,
-      title: '',
-      description: '',
-      onConfirm: () => {},
+      title: "",
+      description: "",
+      onConfirm: () => {
+        // placeholder
+      },
     };
   }
 

@@ -1,10 +1,10 @@
-import { makeAutoObservable } from 'mobx';
-import type { Organization } from '@/types';
-import type { RootStore } from './RootStore';
+import { makeAutoObservable } from "mobx";
+import type { Organization } from "@/types";
+import type { RootStore } from "./RootStore";
 
 export class OrganizationStore {
   rootStore: RootStore;
-  
+
   organizations: Map<string, Organization> = new Map();
   currentOrganizationId: string | null = null;
 
@@ -14,7 +14,9 @@ export class OrganizationStore {
   }
 
   get currentOrganization(): Organization | null {
-    if (!this.currentOrganizationId) return null;
+    if (!this.currentOrganizationId) {
+      return null;
+    }
     return this.organizations.get(this.currentOrganizationId) ?? null;
   }
 
@@ -26,8 +28,10 @@ export class OrganizationStore {
     if (this.organizations.size === 0) {
       const org: Organization = {
         id: crypto.randomUUID(),
-        name: 'My Organization',
-        members: [{ userId, role: 'owner', joinedAt: new Date().toISOString() }],
+        name: "My Organization",
+        members: [
+          { userId, role: "owner", joinedAt: new Date().toISOString() },
+        ],
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       };
@@ -50,7 +54,10 @@ export class OrganizationStore {
     };
   }
 
-  fromJSON(data: { organizations?: [string, Organization][]; currentOrganizationId?: string }): void {
+  fromJSON(data: {
+    organizations?: [string, Organization][];
+    currentOrganizationId?: string;
+  }): void {
     if (data.organizations) {
       this.organizations = new Map(data.organizations);
     }

@@ -1,15 +1,15 @@
-export type OrganizationRole = 'owner' | 'admin' | 'member' | 'viewer';
+export type OrganizationRole = "owner" | "admin" | "member" | "viewer";
 
-export interface OrganizationMember {
+export type OrganizationMember = {
   userId: string;
   role: OrganizationRole;
   joinedAt: string;
-}
+};
 
-export interface Organization {
+export type Organization = {
   id: string;
   name: string;
   members: OrganizationMember[];
   createdAt: string;
   updatedAt: string;
-}
+};

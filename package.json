@@ -2,7 +2,9 @@
   "name": "watering-app",
   "private": true,
   "type": "module",
-  "workspaces": ["apps/*"],
+  "workspaces": [
+    "apps/*"
+  ],
   "scripts": {
     "dev": "bun run --parallel dev:ui dev:api",
     "dev:ui": "bun run --cwd apps/ui dev",
@@ -15,13 +17,25 @@
     "check": "cargo check --workspace",
     "test": "cargo test --workspace",
     "lint": "cargo clippy --workspace",
-    "format": "cargo fmt --all && bun run --cwd apps/ui format",
-    "clean": "cargo clean && rm -rf apps/ui/dist"
+    "lint:ui": "bunx ultracite check",
+    "lint:ui:fix": "bunx ultracite fix",
+    "format": "cargo fmt --all && bunx ultracite fix",
+    "clean": "cargo clean && rm -rf apps/ui/dist",
+    "prepare": "husky"
   },
   "devDependencies": {
-    "@types/bun": "latest"
+    "@biomejs/biome": "2.3.8",
+    "@types/bun": "latest",
+    "husky": "^9.1.7",
+    "lint-staged": "^16.2.7",
+    "ultracite": "6.3.10"
   },
   "peerDependencies": {
     "typescript": "^5"
+  },
+  "lint-staged": {
+    "*.{js,jsx,ts,tsx,json,jsonc,css,scss,md,mdx}": [
+      "bun x ultracite fix"
+    ]
   }
 }

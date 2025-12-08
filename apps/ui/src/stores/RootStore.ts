@@ -1,13 +1,13 @@
-import { makeAutoObservable, reaction } from 'mobx';
-import { UserStore } from './UserStore';
-import { OrganizationStore } from './OrganizationStore';
-import { PropertyStore } from './PropertyStore';
-import { UnitStore } from './UnitStore';
-import { CanvasStore } from './CanvasStore';
-import { UIStore } from './UIStore';
-import { HistoryStore } from './HistoryStore';
+import { makeAutoObservable, reaction } from "mobx";
+import { CanvasStore } from "./CanvasStore";
+import { HistoryStore } from "./HistoryStore";
+import { OrganizationStore } from "./OrganizationStore";
+import { PropertyStore } from "./PropertyStore";
+import { UIStore } from "./UIStore";
+import { UnitStore } from "./UnitStore";
+import { UserStore } from "./UserStore";
 
-const STORAGE_KEY = 'watering-app-state';
+const STORAGE_KEY = "watering-app-state";
 const PERSIST_DEBOUNCE_MS = 1000;
 
 export class RootStore {
@@ -49,7 +49,7 @@ export class RootStore {
   /**
    * Initialize the store - call this once on app startup
    */
-  async init(): Promise<void> {
+  init(): void {
     this.hydrate();
     this.setupPersistence();
     this.initializeDefaults();
@@ -64,7 +64,7 @@ export class RootStore {
       const stored = localStorage.getItem(STORAGE_KEY);
       if (stored) {
         const data = JSON.parse(stored);
-        
+
         this.userStore.fromJSON(data.user ?? {});
         this.organizationStore.fromJSON(data.organization ?? {});
         this.propertyStore.fromJSON(data.property ?? {});
@@ -72,7 +72,7 @@ export class RootStore {
         this.canvasStore.fromJSON(data.canvas ?? {});
       }
     } catch (error) {
-      console.error('Failed to hydrate state from localStorage:', error);
+      console.error("Failed to hydrate state from localStorage:", error);
     }
   }
 
@@ -105,7 +105,7 @@ export class RootStore {
       const data = this.toJSON();
       localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
     } catch (error) {
-      console.error('Failed to persist state to localStorage:', error);
+      console.error("Failed to persist state to localStorage:", error);
     }
   }
 
@@ -123,7 +123,7 @@ export class RootStore {
 
     // Show onboarding if not completed
     if (!this.userStore.isOnboarded) {
-      this.uiStore.openPanel('onboarding');
+      this.uiStore.openPanel("onboarding");
     }
   }
 

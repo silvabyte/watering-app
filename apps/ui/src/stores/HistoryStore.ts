@@ -1,22 +1,24 @@
-import { makeAutoObservable, toJS } from 'mobx';
-import type { RootStore } from './RootStore';
+import { makeAutoObservable, toJS } from "mobx";
+import type { Property } from "@/types/property";
+import type { Unit } from "@/types/unit";
+import type { RootStore } from "./RootStore";
 
-interface Snapshot {
+type Snapshot = {
   timestamp: number;
   data: {
     properties: [string, unknown][];
     units: [string, unknown][];
   };
-}
+};
 
 const MAX_HISTORY_SIZE = 50;
 
 export class HistoryStore {
   rootStore: RootStore;
-  
+
   undoStack: Snapshot[] = [];
   redoStack: Snapshot[] = [];
-  
+
   private isRestoring = false;
 
   constructor(rootStore: RootStore) {
@@ -34,18 +36,22 @@ export class HistoryStore {
 
   snapshot(): void {
     // Don't capture snapshots while restoring
-    if (this.isRestoring) return;
+    if (this.isRestoring) {
+      return;
+    }
 
     const snapshot: Snapshot = {
       timestamp: Date.now(),
       data: {
-        properties: toJS(Array.from(this.rootStore.propertyStore.properties.entries())),
+        properties: toJS(
+          Array.from(this.rootStore.propertyStore.properties.entries())
+        ),
         units: toJS(Array.from(this.rootStore.unitStore.units.entries())),
       },
     };
 
     this.undoStack.push(snapshot);
-    
+
     // Clear redo stack on new action
     this.redoStack = [];
 
@@ -56,50 +62,66 @@ export class HistoryStore {
   }
 
   undo(): void {
-    if (!this.canUndo) return;
+    if (!this.canUndo) {
+      return;
+    }
 
     // Save current state to redo stack
     const currentSnapshot: Snapshot = {
       timestamp: Date.now(),
       data: {
-        properties: toJS(Array.from(this.rootStore.propertyStore.properties.entries())),
+        properties: toJS(
+          Array.from(this.rootStore.propertyStore.properties.entries())
+        ),
         units: toJS(Array.from(this.rootStore.unitStore.units.entries())),
       },
     };
     this.redoStack.push(currentSnapshot);
 
     // Restore previous state
-    const previousSnapshot = this.undoStack.pop()!;
-    this.restore(previousSnapshot);
+    const previousSnapshot = this.undoStack.pop();
+    if (previousSnapshot) {
+      this.restore(previousSnapshot);
+    }
   }
 
   redo(): void {
-    if (!this.canRedo) return;
+    if (!this.canRedo) {
+      return;
+    }
 
     // Save current state to undo stack
     const currentSnapshot: Snapshot = {
       timestamp: Date.now(),
       data: {
-        properties: toJS(Array.from(this.rootStore.propertyStore.properties.entries())),
+        properties: toJS(
+          Array.from(this.rootStore.propertyStore.properties.entries())
+        ),
         units: toJS(Array.from(this.rootStore.unitStore.units.entries())),
       },
     };
     this.undoStack.push(currentSnapshot);
 
     // Restore redo state
-    const redoSnapshot = this.redoStack.pop()!;
-    this.restore(redoSnapshot);
+    const redoSnapshot = this.redoStack.pop();
+    if (redoSnapshot) {
+      this.restore(redoSnapshot);
+    }
   }
 
   private restore(snapshot: Snapshot): void {
     this.isRestoring = true;
-    
+
     try {
       // Restore properties
-      this.rootStore.propertyStore.properties = new Map(snapshot.data.properties as [string, any][]);
-      
+      this.rootStore.propertyStore.properties = new Map(
+        snapshot.data.properties as [string, Property][]
+      );
+
       // Restore units
-      this.rootStore.unitStore.units = new Map(snapshot.data.units as [string, any][]);
+      this.rootStore.unitStore.units = new Map(
+        snapshot.data.units as [string, Unit][]
+      );
     } finally {
       this.isRestoring = false;
     }
