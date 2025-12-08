@@ -34,7 +34,7 @@ Example:
 }
 
 const toCamelCase = (str: string): string =>
-  str.replace(/-([a-z])/g, (g) => g[1].toUpperCase());
+  str.replace(/-([a-z])/g, (_, char: string) => char.toUpperCase());
 
 const INTEGER_REGEX = /^\d+$/;
 const FLOAT_REGEX = /^\d*\.\d+$/;
@@ -62,52 +62,67 @@ const parseValue = (value: string): any => {
   return value;
 };
 
+const isNegationArg = (arg: string): boolean => arg.startsWith("--no-");
+
+const isBooleanFlag = (arg: string, index: number, args: string[]): boolean => {
+  if (arg.includes("=")) {
+    return false;
+  }
+  const nextArg = args[index + 1];
+  return nextArg === undefined || nextArg.startsWith("--");
+};
+
+const extractKeyValue = (
+  arg: string,
+  index: number,
+  args: string[]
+): { key: string; value: string; skip: number } => {
+  if (arg.includes("=")) {
+    const [key, value] = arg.slice(2).split("=", 2) as [string, string];
+    return { key: toCamelCase(key), value, skip: 0 };
+  }
+  return {
+    key: toCamelCase(arg.slice(2)),
+    value: args[index + 1] ?? "",
+    skip: 1,
+  };
+};
+
 function parseArgs(): Partial<Bun.BuildConfig> {
   const config: Partial<Bun.BuildConfig> = {};
   const args = process.argv.slice(2);
 
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
-    if (arg === undefined) {
-      continue;
-    }
-    if (!arg.startsWith("--")) {
+    if (arg === undefined || !arg.startsWith("--")) {
       continue;
     }
 
-    if (arg.startsWith("--no-")) {
-      const key = toCamelCase(arg.slice(5));
-      config[key] = false;
+    if (isNegationArg(arg)) {
+      (config as Record<string, unknown>)[toCamelCase(arg.slice(5))] = false;
       continue;
     }
 
-    if (
-      !arg.includes("=") &&
-      (i === args.length - 1 || args[i + 1]?.startsWith("--"))
-    ) {
-      const key = toCamelCase(arg.slice(2));
-      config[key] = true;
+    if (isBooleanFlag(arg, i, args)) {
+      (config as Record<string, unknown>)[toCamelCase(arg.slice(2))] = true;
       continue;
     }
 
-    let key: string;
-    let value: string;
+    const { key, value, skip } = extractKeyValue(arg, i, args);
+    i += skip;
 
-    if (arg.includes("=")) {
-      [key, value] = arg.slice(2).split("=", 2) as [string, string];
-    } else {
-      key = arg.slice(2);
-      value = args[++i] ?? "";
-    }
-
-    key = toCamelCase(key);
-
+    // Handle nested keys (e.g., "minify.whitespace")
     if (key.includes(".")) {
-      const [parentKey, childKey] = key.split(".");
-      config[parentKey] = config[parentKey] || {};
-      config[parentKey][childKey] = parseValue(value);
+      const [parentKey = "", childKey = ""] = key.split(".");
+      const parent = (config as Record<string, unknown>)[parentKey];
+      const parentObj =
+        parent && typeof parent === "object"
+          ? (parent as Record<string, unknown>)
+          : {};
+      parentObj[childKey] = parseValue(value);
+      (config as Record<string, unknown>)[parentKey] = parentObj;
     } else {
-      config[key] = parseValue(value);
+      (config as Record<string, unknown>)[key] = parseValue(value);
     }
   }
 

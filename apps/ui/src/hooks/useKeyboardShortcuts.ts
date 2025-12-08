@@ -1,113 +1,210 @@
 import { useEffect } from "react";
 import { getRootStore } from "@/stores";
+import type { RootStore } from "@/stores/RootStore";
 import type { CanvasTool } from "@/types";
 
+/** Tool shortcuts mapping: key -> tool */
+const TOOL_SHORTCUTS: Record<string, CanvasTool> = {
+  v: "select",
+  u: "add-unit",
+  a: "draw-area",
+  s: "add-spots",
+  l: "draw-line",
+  m: "measure",
+};
+
+type KeyContext = {
+  key: string;
+  isMeta: boolean;
+  isShift: boolean;
+};
+
+type ShortcutHandler = (stores: RootStore) => void;
+
+type ShortcutConfig = {
+  match: (ctx: KeyContext) => boolean;
+  handler: ShortcutHandler;
+};
+
+function handleUndo(stores: RootStore): void {
+  stores.historyStore.undo();
+}
+
+function handleRedo(stores: RootStore): void {
+  stores.historyStore.redo();
+}
+
+function handleToolShortcut(stores: RootStore, tool: CanvasTool): void {
+  stores.canvasStore.setTool(tool);
+}
+
+function handleGridToggle(stores: RootStore): void {
+  stores.canvasStore.toggleGrid();
+}
+
+function handleSnapToggle(stores: RootStore): void {
+  stores.canvasStore.toggleSnapToGrid();
+}
+
+function handleEscape(stores: RootStore): void {
+  stores.canvasStore.cancelDrawing();
+  stores.canvasStore.selectUnit(null);
+  stores.canvasStore.setTool("select");
+  stores.uiStore.closePanel("unit-config");
+}
+
+function handleHelp(stores: RootStore): void {
+  stores.uiStore.togglePanel("keyboard-shortcuts");
+}
+
+function handleDelete(stores: RootStore): void {
+  const { canvasStore, unitStore, uiStore } = stores;
+  const selectedUnitId = canvasStore.selectedUnitId;
+  if (!selectedUnitId) {
+    return;
+  }
+
+  const unit = unitStore.getUnit(selectedUnitId);
+  if (!unit) {
+    return;
+  }
+
+  uiStore.showConfirmDialog(
+    "Delete Unit",
+    `Are you sure you want to delete "${unit.name}"?`,
+    () => {
+      unitStore.deleteUnit(selectedUnitId);
+      canvasStore.selectUnit(null);
+      uiStore.closePanel("unit-config");
+    }
+  );
+}
+
+/** Shortcuts that require meta key (Cmd/Ctrl) */
+const META_SHORTCUTS: ShortcutConfig[] = [
+  {
+    match: (ctx) => ctx.key === "z" && !ctx.isShift,
+    handler: handleUndo,
+  },
+  {
+    match: (ctx) => ctx.key === "z" && ctx.isShift,
+    handler: handleRedo,
+  },
+];
+
+/** Shortcuts that work without meta key */
+const STANDARD_SHORTCUTS: ShortcutConfig[] = [
+  {
+    match: (ctx) => ctx.key === "g" && !ctx.isShift,
+    handler: handleGridToggle,
+  },
+  {
+    match: (ctx) => ctx.key === "g" && ctx.isShift,
+    handler: handleSnapToggle,
+  },
+  {
+    match: (ctx) => ctx.key === "Escape",
+    handler: handleEscape,
+  },
+  {
+    match: (ctx) => ctx.key === "?" || (ctx.isShift && ctx.key === "/"),
+    handler: handleHelp,
+  },
+  {
+    match: (ctx) => ctx.key === "Delete" || ctx.key === "Backspace",
+    handler: handleDelete,
+  },
+];
+
+function isInputElement(target: EventTarget | null): boolean {
+  if (!(target && target instanceof HTMLElement)) {
+    return false;
+  }
+  return (
+    target.tagName === "INPUT" ||
+    target.tagName === "TEXTAREA" ||
+    target.isContentEditable
+  );
+}
+
+function findMatchingShortcut(
+  shortcuts: ShortcutConfig[],
+  ctx: KeyContext
+): ShortcutConfig | undefined {
+  return shortcuts.find((shortcut) => shortcut.match(ctx));
+}
+
+function tryToolShortcut(ctx: KeyContext, stores: RootStore): boolean {
+  const tool = TOOL_SHORTCUTS[ctx.key.toLowerCase()];
+  if (!tool) {
+    return false;
+  }
+  handleToolShortcut(stores, tool);
+  return true;
+}
+
+function createKeyContext(event: KeyboardEvent): KeyContext {
+  return {
+    key: event.key,
+    isMeta: event.metaKey || event.ctrlKey,
+    isShift: event.shiftKey,
+  };
+}
+
+function processMetaShortcuts(
+  event: KeyboardEvent,
+  ctx: KeyContext,
+  stores: RootStore
+): boolean {
+  const match = findMatchingShortcut(META_SHORTCUTS, ctx);
+  if (match) {
+    event.preventDefault();
+    match.handler(stores);
+  }
+  return true; // Always consume meta key events
+}
+
+function processStandardShortcuts(
+  event: KeyboardEvent,
+  ctx: KeyContext,
+  stores: RootStore
+): void {
+  if (tryToolShortcut(ctx, stores)) {
+    event.preventDefault();
+    return;
+  }
+
+  const match = findMatchingShortcut(STANDARD_SHORTCUTS, ctx);
+  if (match) {
+    event.preventDefault();
+    match.handler(stores);
+  }
+}
+
+function createKeyDownHandler(stores: RootStore) {
+  return (event: KeyboardEvent) => {
+    if (isInputElement(event.target)) {
+      return;
+    }
+
+    const ctx = createKeyContext(event);
+
+    if (ctx.isMeta) {
+      processMetaShortcuts(event, ctx, stores);
+      return;
+    }
+
+    processStandardShortcuts(event, ctx, stores);
+  };
+}
+
 export function useKeyboardShortcuts() {
-  const { canvasStore, historyStore, uiStore, unitStore } = getRootStore();
+  const stores = getRootStore();
 
   useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      // Don't trigger shortcuts when typing in inputs
-      const target = event.target as HTMLElement;
-      if (
-        target.tagName === "INPUT" ||
-        target.tagName === "TEXTAREA" ||
-        target.isContentEditable
-      ) {
-        return;
-      }
-
-      const isMeta = event.metaKey || event.ctrlKey;
-      const isShift = event.shiftKey;
-
-      // Undo: Cmd/Ctrl + Z
-      if (isMeta && !isShift && event.key === "z") {
-        event.preventDefault();
-        historyStore.undo();
-        return;
-      }
-
-      // Redo: Cmd/Ctrl + Shift + Z
-      if (isMeta && isShift && event.key === "z") {
-        event.preventDefault();
-        historyStore.redo();
-        return;
-      }
-
-      // Tool shortcuts (only when no modifier keys except Shift for some)
-      if (!isMeta) {
-        const toolShortcuts: Record<string, CanvasTool> = {
-          v: "select",
-          u: "add-unit",
-          a: "draw-area",
-          s: "add-spots",
-          l: "draw-line",
-          m: "measure",
-        };
-
-        const key = event.key.toLowerCase();
-
-        if (toolShortcuts[key]) {
-          event.preventDefault();
-          canvasStore.setTool(toolShortcuts[key]);
-          return;
-        }
-
-        // Grid toggle: G
-        if (key === "g" && !isShift) {
-          event.preventDefault();
-          canvasStore.toggleGrid();
-          return;
-        }
-
-        // Snap to grid toggle: Shift + G
-        if (key === "g" && isShift) {
-          event.preventDefault();
-          canvasStore.toggleSnapToGrid();
-          return;
-        }
-
-        // Escape: Cancel drawing or deselect
-        if (event.key === "Escape") {
-          event.preventDefault();
-          canvasStore.cancelDrawing();
-          canvasStore.selectUnit(null);
-          canvasStore.setTool("select");
-          uiStore.closePanel("unit-config");
-          return;
-        }
-
-        // Help: ? (Shift + /)
-        if (event.key === "?" || (isShift && event.key === "/")) {
-          event.preventDefault();
-          uiStore.togglePanel("keyboard-shortcuts");
-          return;
-        }
-
-        // Delete/Backspace: Delete selected unit
-        if (event.key === "Delete" || event.key === "Backspace") {
-          const selectedUnitId = canvasStore.selectedUnitId;
-          if (selectedUnitId) {
-            const unit = unitStore.getUnit(selectedUnitId);
-            if (unit) {
-              event.preventDefault();
-              uiStore.showConfirmDialog(
-                "Delete Unit",
-                `Are you sure you want to delete "${unit.name}"?`,
-                () => {
-                  unitStore.deleteUnit(selectedUnitId);
-                  canvasStore.selectUnit(null);
-                  uiStore.closePanel("unit-config");
-                }
-              );
-            }
-          }
-          return;
-        }
-      }
-    };
+    const handleKeyDown = createKeyDownHandler(stores);
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [canvasStore, historyStore, uiStore, unitStore]);
+  }, [stores]);
 }

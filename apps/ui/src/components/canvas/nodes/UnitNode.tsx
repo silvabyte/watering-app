@@ -234,12 +234,12 @@ type SpotZoneOverlayProps = {
 function SpotZoneOverlay({ zone, colors }: SpotZoneOverlayProps) {
   return (
     <g opacity={zone.enabled ? 1 : 0.3}>
-      {zone.targets.map((target, i) => (
+      {zone.targets.map((target) => (
         <circle
           cx={target.x}
           cy={target.y}
           fill={colors.fill}
-          key={i}
+          key={`${zone.id}-${target.x}-${target.y}`}
           r={target.radius}
           stroke={colors.stroke}
           strokeDasharray={zone.enabled ? undefined : "4,4"}

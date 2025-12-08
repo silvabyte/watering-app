@@ -16,7 +16,7 @@ import { observer } from "mobx-react-lite";
 import { useCallback, useEffect, useRef } from "react";
 import "@xyflow/react/dist/style.css";
 
-import { getRootStore } from "@/stores";
+import { getRootStore, type PanelType } from "@/stores";
 import type { Unit } from "@/types";
 import { CanvasContextMenu } from "./CanvasContextMenu";
 import { UnitNode } from "./nodes/UnitNode";
@@ -28,6 +28,44 @@ import { ToolPalette } from "./tools/ToolPalette";
 const nodeTypes = {
   unit: UnitNode,
 };
+
+// Helper to handle a single position change
+function handlePositionChange(
+  change: NodeChange<Node>,
+  unitStore: {
+    updateUnitPosition: (
+      id: string,
+      position: { x: number; y: number }
+    ) => void;
+  }
+): void {
+  if (change.type !== "position" || !change.position) {
+    return;
+  }
+  unitStore.updateUnitPosition(change.id, change.position);
+}
+
+// Helper to handle a single selection change
+function handleSelectionChange(
+  change: NodeChange<Node>,
+  canvasStore: {
+    selectUnit: (id: string | null) => void;
+    selectedUnitId: string | null;
+  },
+  uiStore: { openPanel: (panel: PanelType) => void }
+): void {
+  if (change.type !== "select") {
+    return;
+  }
+  if (change.selected) {
+    canvasStore.selectUnit(change.id);
+    uiStore.openPanel("unit-config");
+    return;
+  }
+  if (canvasStore.selectedUnitId === change.id) {
+    canvasStore.selectUnit(null);
+  }
+}
 
 // Convert Unit to React Flow Node
 function unitToNode(unit: Unit): Node {
@@ -78,19 +116,10 @@ const PropertyCanvasInner = observer(function PropertyCanvasInner() {
       // Apply changes to React Flow's internal state
       setNodes((nds) => applyNodeChanges(changes, nds));
 
-      // Sync position changes back to MobX store
+      // Sync changes back to MobX store
       for (const change of changes) {
-        if (change.type === "position" && change.position) {
-          unitStore.updateUnitPosition(change.id, change.position);
-        }
-        if (change.type === "select") {
-          if (change.selected) {
-            canvasStore.selectUnit(change.id);
-            uiStore.openPanel("unit-config");
-          } else if (canvasStore.selectedUnitId === change.id) {
-            canvasStore.selectUnit(null);
-          }
-        }
+        handlePositionChange(change, unitStore);
+        handleSelectionChange(change, canvasStore, uiStore);
       }
     },
     [setNodes, unitStore, canvasStore, uiStore]

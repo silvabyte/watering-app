@@ -11,10 +11,73 @@ import {
   type LineZone,
   type Point,
   type SpotZone,
+  type Zone,
 } from "@/types";
 
 const DEFAULT_SPOT_RADIUS = 5;
 const DEFAULT_LINE_WIDTH = 3;
+
+type UnitStore = ReturnType<typeof getRootStore>["unitStore"];
+type CanvasStore = ReturnType<typeof getRootStore>["canvasStore"];
+
+type AddSpotToExistingZoneParams = {
+  unitStore: UnitStore;
+  unitId: string;
+  zoneId: string;
+  zones: Zone[];
+  position: Point;
+};
+
+function addSpotToExistingZone({
+  unitStore,
+  unitId,
+  zoneId,
+  zones,
+  position,
+}: AddSpotToExistingZoneParams): void {
+  const spotZone = zones.find((z) => z.id === zoneId) as SpotZone | undefined;
+  if (!(spotZone && spotZone.type === "spot")) {
+    return;
+  }
+  const updatedTargets = [
+    ...spotZone.targets,
+    { ...position, radius: DEFAULT_SPOT_RADIUS },
+  ];
+  unitStore.updateZone(unitId, zoneId, {
+    targets: updatedTargets,
+  } as Partial<SpotZone>);
+}
+
+type CreateNewSpotZoneParams = {
+  unitStore: UnitStore;
+  canvasStore: CanvasStore;
+  unitId: string;
+  zoneCount: number;
+  position: Point;
+};
+
+function createNewSpotZone({
+  unitStore,
+  canvasStore,
+  unitId,
+  zoneCount,
+  position,
+}: CreateNewSpotZoneParams): void {
+  const colorIndex = unitStore.getNextColorIndex(unitId);
+  const newZoneId = crypto.randomUUID();
+  const spotZone: SpotZone = {
+    id: newZoneId,
+    name: `Spots ${zoneCount + 1}`,
+    type: "spot",
+    enabled: true,
+    colorIndex,
+    schedule: { ...DEFAULT_WATERING_SCHEDULE },
+    targets: [{ ...position, radius: DEFAULT_SPOT_RADIUS }],
+  };
+  unitStore.addZone(unitId, spotZone);
+  canvasStore.startDrawing(unitId, newZoneId);
+  toast.info("Spot added. Click to add more, press Escape when done.");
+}
 
 export const DrawingLayer = observer(function DrawingLayer() {
   const { canvasStore, unitStore, uiStore } = getRootStore();
@@ -198,42 +261,25 @@ export const DrawingLayer = observer(function DrawingLayer() {
       y: snappedPosition.y - unit.position.y,
     };
 
-    // Read fresh from store
     const currentSpotZoneId = canvasStore.activeSpotZoneId;
+    const zones = unit.zones ?? [];
 
     if (currentSpotZoneId) {
-      // Add spot to existing zone
-      const zones = unit.zones ?? [];
-      const spotZone = zones.find((z) => z.id === currentSpotZoneId) as
-        | SpotZone
-        | undefined;
-      if (spotZone && spotZone.type === "spot") {
-        const updatedTargets = [
-          ...spotZone.targets,
-          { ...relativePosition, radius: DEFAULT_SPOT_RADIUS },
-        ];
-        unitStore.updateZone(selectedUnitId, currentSpotZoneId, {
-          targets: updatedTargets,
-        } as Partial<SpotZone>);
-      }
+      addSpotToExistingZone({
+        unitStore,
+        unitId: selectedUnitId,
+        zoneId: currentSpotZoneId,
+        zones,
+        position: relativePosition,
+      });
     } else {
-      // Create new spot zone
-      const zones = unit.zones ?? [];
-      const zoneCount = zones.length;
-      const colorIndex = unitStore.getNextColorIndex(selectedUnitId);
-      const newZoneId = crypto.randomUUID();
-      const spotZone: SpotZone = {
-        id: newZoneId,
-        name: `Spots ${zoneCount + 1}`,
-        type: "spot",
-        enabled: true,
-        colorIndex,
-        schedule: { ...DEFAULT_WATERING_SCHEDULE },
-        targets: [{ ...relativePosition, radius: DEFAULT_SPOT_RADIUS }],
-      };
-      unitStore.addZone(selectedUnitId, spotZone);
-      canvasStore.startDrawing(selectedUnitId, newZoneId);
-      toast.info("Spot added. Click to add more, press Escape when done.");
+      createNewSpotZone({
+        unitStore,
+        canvasStore,
+        unitId: selectedUnitId,
+        zoneCount: zones.length,
+        position: relativePosition,
+      });
     }
   };
 
@@ -241,11 +287,8 @@ export const DrawingLayer = observer(function DrawingLayer() {
     return null;
   }
 
-  const unit = targetUnitId
-    ? unitStore.getUnit(targetUnitId)
-    : canvasStore.selectedUnitId
-      ? unitStore.getUnit(canvasStore.selectedUnitId)
-      : null;
+  const unitId = targetUnitId || canvasStore.selectedUnitId;
+  const unit = unitId ? unitStore.getUnit(unitId) : null;
 
   // Get preview color based on next available color index
   const previewColorIndex = unit ? unitStore.getNextColorIndex(unit.id) : 0;
@@ -367,8 +410,14 @@ function DrawingPreview({
             y2={screenMouse.y}
           />
         )}
-        {screenPoints.map((p, i) => (
-          <circle cx={p.x} cy={p.y} fill={colors.stroke} key={i} r={4} />
+        {screenPoints.map((p) => (
+          <circle
+            cx={p.x}
+            cy={p.y}
+            fill={colors.stroke}
+            key={`${p.x}-${p.y}`}
+            r={4}
+          />
         ))}
       </g>
     );
@@ -393,8 +442,14 @@ function DrawingPreview({
             strokeWidth={DEFAULT_LINE_WIDTH}
           />
         )}
-        {screenPoints.map((p, i) => (
-          <circle cx={p.x} cy={p.y} fill={colors.stroke} key={i} r={4} />
+        {screenPoints.map((p) => (
+          <circle
+            cx={p.x}
+            cy={p.y}
+            fill={colors.stroke}
+            key={`${p.x}-${p.y}`}
+            r={4}
+          />
         ))}
       </g>
     );

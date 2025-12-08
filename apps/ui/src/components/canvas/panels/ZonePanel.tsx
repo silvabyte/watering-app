@@ -49,6 +49,19 @@ const dayLabels: Record<DayOfWeek, { short: string; full: string }> = {
   6: { short: "S", full: "Saturday" },
 };
 
+function getScheduleDaysDisplay(daysOfWeek: DayOfWeek[]): string {
+  if (daysOfWeek.length === 7) {
+    return "Every day";
+  }
+  if (daysOfWeek.length === 0) {
+    return "No days selected";
+  }
+  return [...daysOfWeek]
+    .sort((a, b) => a - b)
+    .map((d) => dayLabels[d].full)
+    .join(", ");
+}
+
 export const ZonePanel = observer(function ZonePanel() {
   const { canvasStore, unitStore, uiStore } = getRootStore();
 
@@ -201,7 +214,7 @@ export const ZonePanel = observer(function ZonePanel() {
                           ? "scale-110 border-foreground"
                           : "border-transparent hover:scale-105"
                       }`}
-                      key={index}
+                      key={color.stroke}
                       onClick={() => handleColorChange(index)}
                       style={{ backgroundColor: color.stroke }}
                       title={color.name}
@@ -282,14 +295,7 @@ export const ZonePanel = observer(function ZonePanel() {
                       ))}
                     </ToggleGroup>
                     <p className="text-muted-foreground text-xs">
-                      {selectedZone.schedule.daysOfWeek.length === 7
-                        ? "Every day"
-                        : selectedZone.schedule.daysOfWeek.length === 0
-                          ? "No days selected"
-                          : [...selectedZone.schedule.daysOfWeek]
-                              .sort((a, b) => a - b)
-                              .map((d) => dayLabels[d].full)
-                              .join(", ")}
+                      {getScheduleDaysDisplay(selectedZone.schedule.daysOfWeek)}
                     </p>
                   </div>
                 </div>
